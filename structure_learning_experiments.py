@@ -187,7 +187,7 @@ for structure_size in STRUCTURE_SIZES:
             
             experiment_results = []
             
-            csv_path = f"resultados_structure_learning/grid_detailed_{structure_size}N_{density_level}_{train_N}.csv"
+            csv_path = f"resultados_structure_learning/grid_detailed_{structure_size}N_{density_level}_{train_N}_holdout.csv"
             os.makedirs("resultados_structure_learning", exist_ok=True)
             
             operators = pb.OperatorPool([pb.ArcOperatorSet(), pb.ChangeNodeTypeSet()])
@@ -368,5 +368,6 @@ for structure_size in STRUCTURE_SIZES:
 
             except Exception as e:
                 print(f"⚠️ Plotting Error: {e}")
+
 
 print("\n🎉 EXTENDED GRID SEARCH COMPLETED!")
