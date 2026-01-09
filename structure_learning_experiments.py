@@ -1,9 +1,5 @@
 import os
-# Optimized for grid search parallelization (numpy/scikit internal threads)
-os.environ["OMP_NUM_THREADS"] = "4"
-os.environ["MKL_NUM_THREADS"] = "4"
-os.environ["OPENBLAS_NUM_THREADS"] = "4"
-
+import gc
 import pandas as pd
 import pybnesian as pb
 import time
@@ -42,9 +38,9 @@ except ImportError:
 # ========================================
 # SETTINGS & GRID CONFIGURATION
 # ========================================
-STRUCTURE_SIZES = [5, 10, 15]
+STRUCTURE_SIZES = [15]
 DENSITY_LEVELS = ['smooth', 'medium', 'rough']
-TRAIN_N_LIST = [2000]
+TRAIN_N_LIST = [200]
 VALIDATION_N = 1000
 NUM_FOLDS = 10
 
@@ -176,6 +172,8 @@ for structure_size in STRUCTURE_SIZES:
     for density_level in DENSITY_LEVELS:
         for train_N in TRAIN_N_LIST:
             
+
+            
             print(f"\n{'#'*80}")
             print(f"EXPERIMENT: {structure_size} Nodes | Density: {density_level} | N: {train_N}")
             print(f"{'#'*80}")
@@ -194,7 +192,7 @@ for structure_size in STRUCTURE_SIZES:
             hc = pb.GreedyHillClimbing()
             
             # Methods to run
-            methods = ['NR', 'UCV', 'DPM']
+            methods = ['NR', 'DPM']
             
             for fold in range(NUM_FOLDS):
                 print(f"\n>>> FOLD {fold+1}/{NUM_FOLDS}")
@@ -251,7 +249,7 @@ for structure_size in STRUCTURE_SIZES:
                                     run_desc = f"{method}|{struct_label}|{t_mode}|t{test_ratio}|p{patience}"
                                     
                                     # Create Score
-                                    score_obj = pb.HoldOutLikelihood(train_df, test_ratio=test_ratio, seed=10)
+                                    score_obj = pb.HoldoutLikelihood(train_df, test_ratio=test_ratio, seed=10)
                                     
                                     t0 = time.time()
                                     try:
@@ -261,13 +259,15 @@ for structure_size in STRUCTURE_SIZES:
                                         
                                         # --- ESTIMATION ---
                                         if method == 'NR':
-                                            est_bn = hc.estimate(
-                                                operators=operators, score=score_obj, start=current_start, 
-                                                epsilon=0.01, patience=patience
-                                            )
-                                            est_bn.fit(train_df)
-                                            
-                                        elif method == 'UCV':
+                                        print(f"    Starting estimation for {run_desc}")
+                                        est_bn = hc.estimate(
+                                            operators=operators, score=score_obj, start=current_start, 
+                                            epsilon=0.01, patience=patience
+                                        )
+                                        print(f"    Estimation done for {run_desc}")
+                                        print(f"    Starting fit for {run_desc}")
+                                        est_bn.fit(train_df)
+                                        print(f"    Fit done for {run_desc}")
                                             est_bn = hc.estimate_wbm(
                                                 operators=operators, score=score_obj, start=current_start, 
                                                 epsilon=0.01, patience=patience, m_bselector=pb.UCV()
@@ -304,13 +304,63 @@ for structure_size in STRUCTURE_SIZES:
                                             'true_slogl': true_slogl
                                         })
                                         
-                                        # Incremental save after each run to prevent data loss
-                                        df_partial = pd.DataFrame(experiment_results)
-                                        df_partial.to_csv(csv_path, index=False)
+                                        # ==========================================
+                                        # OPTION 1: FORCE GC CLEANUP
+                                        # ==========================================
+                                        # Explicitly delete objects holding OpenCL references
+                                        del est_bn
+                                        del score_obj
+                                        del current_start
+                                        
+                                        # Force Python to run the Garbage Collector immediately
+                                        # This triggers the C++ destructors to release GPU memory
+                                        gc.collect() 
+                                        # ==========================================
                                         
                                     except Exception as e:
                                         print(f"    [ERR] {run_desc}: {e}")
+                                        
+                                        # Optional: You might want to force clean up on error too
+                                        if 'est_bn' in locals(): del est_bn
+                                        if 'score_obj' in locals(): del score_obj
+                                        gc.collect()
+                                    
+                                    # Save results after each case to prevent data loss
+                                    df_res = pd.DataFrame(experiment_results)
+                                    df_res['config_id'] = (
+                                        df_res['method'] + "_" + 
+                                        df_res['init_struct'] + "_" + 
+                                        df_res['init_types'] + "_" +
+                                        "t" + df_res['test_ratio'].astype(str) + "_" +
+                                        "p" + df_res['patience'].astype(str)
+                                    )
+                                    df_res.to_csv(csv_path, index=False)
 
+                    
+                    # Save results after each method to prevent data loss
+                    df_res = pd.DataFrame(experiment_results)
+                    df_res['config_id'] = (
+                        df_res['method'] + "_" + 
+                        df_res['init_struct'] + "_" + 
+                        df_res['init_types'] + "_" +
+                        "t" + df_res['test_ratio'].astype(str) + "_" +
+                        "p" + df_res['patience'].astype(str)
+                    )
+                    df_res.to_csv(csv_path, index=False)
+
+                
+                # Save results after each fold to prevent data loss
+                df_res = pd.DataFrame(experiment_results)
+                df_res['config_id'] = (
+                    df_res['method'] + "_" + 
+                    df_res['init_struct'] + "_" + 
+                    df_res['init_types'] + "_" +
+                    "t" + df_res['test_ratio'].astype(str) + "_" +
+                    "p" + df_res['patience'].astype(str)
+                )
+                df_res.to_csv(csv_path, index=False)
+                print(f"\n✓ Saved Grid Results (Fold {fold+1}/{NUM_FOLDS}) -> {csv_path}")
+            
             # ========================================
             # SAVE & SUMMARIZE FOR THIS CONFIG
             # ========================================
@@ -326,7 +376,7 @@ for structure_size in STRUCTURE_SIZES:
             )
             
             df_res.to_csv(csv_path, index=False)
-            print(f"\n✓ Saved Grid Results -> {csv_path}")
+            print(f"\n✓ Final Grid Results Saved -> {csv_path}")
             
             # --- SUMMARY TABLES ---
             # 1. High-level summary by Method + Init Mode (Averaging K and Patience)
