@@ -19,12 +19,15 @@ import pybnesian as pb
 # CONFIGURATION AND STRUCTURES
 # ==============================================================================
 structures = {
-    10: {
-        'nodes': ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'],
-        'arcs': [('A', 'E'), ('A', 'F'), ('A', 'D'), ('B', 'C'), ('B', 'F'), ('B', 'G'), ('C', 'G'), ('C', 'H'), ('C', 'I'), ('D', 'H'), ('E', 'F'), ('E', 'J'), ('F', 'G'), ('F', 'J'), ('G', 'J'), ('H', 'G'), ('H', 'J'), ('I', 'J')],
+    5: {
+        'nodes': ['A', 'B', 'C', 'D', 'E'],
+        'arcs': [('A', 'C'), ('B', 'C'), ('C', 'D'), ('D', 'E')],
         'node_types': {
-            'A': pb.LinearGaussianCPDType(), 'B': pb.CKDEType(), 'C': pb.CKDEType(),
-            'D': pb.LinearGaussianCPDType(), 'E': pb.CKDEType()
+            'A': pb.LinearGaussianCPDType(),
+            'B': pb.CKDEType(),
+            'C': pb.CKDEType(),
+            'D': pb.LinearGaussianCPDType(),
+            'E': pb.CKDEType()
         }
     },
     10: {
