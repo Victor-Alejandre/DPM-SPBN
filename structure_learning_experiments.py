@@ -39,15 +39,15 @@ except ImportError:
 # SETTINGS & GRID CONFIGURATION
 # ========================================
 STRUCTURE_SIZES = [15]
-DENSITY_LEVELS = ['smooth', 'medium', 'rough']
-TRAIN_N_LIST = [200]
+DENSITY_LEVELS = ['medium']
+TRAIN_N_LIST = [10000]
 VALIDATION_N = 1000
 NUM_FOLDS = 10
 
 # --- EXPERIMENTAL GRID PARAMETERS ---
-GRID_TEST_RATIOS = [0.1, 0.2]    # Test ratios for Hold-Out Likelihood
+GRID_K_FOLD = [5, 10]          # K-fold values for CV Likelihood
 GRID_PATIENCE = [0, 5]           # Patience for Hill Climbing
-NUM_RANDOM_DAGS = 5              # Number of random structural starts (in addition to Empty)
+NUM_RANDOM_DAGS = 1              # Number of random structural starts (in addition to Empty)
 
 # ========================================
 # GROUND TRUTH DEFINITIONS
@@ -173,6 +173,7 @@ for structure_size in STRUCTURE_SIZES:
         for train_N in TRAIN_N_LIST:
             
 
+
             
             print(f"\n{'#'*80}")
             print(f"EXPERIMENT: {structure_size} Nodes | Density: {density_level} | N: {train_N}")
@@ -185,18 +186,22 @@ for structure_size in STRUCTURE_SIZES:
             
             experiment_results = []
             
-            csv_path = f"resultados_structure_learning/grid_detailed_{structure_size}N_{density_level}_{train_N}_holdout.csv"
+            csv_path = f"resultados_structure_learning/grid_detailed_{structure_size}N_{density_level}_{train_N}_3.csv"
             os.makedirs("resultados_structure_learning", exist_ok=True)
             
             operators = pb.OperatorPool([pb.ArcOperatorSet(), pb.ChangeNodeTypeSet()])
             hc = pb.GreedyHillClimbing()
+            ucv =  pb.UCV()
             
             # Methods to run
-            methods = ['NR', 'DPM']
+            methods = [ 'DPM']
             
-            for fold in range(NUM_FOLDS):
+            for fold in range( NUM_FOLDS):
+                if fold in  [0,2,3,5,6,7,8,9]:
+                    continue
+
                 print(f"\n>>> FOLD {fold+1}/{NUM_FOLDS}")
-                
+
                 # 1. Data Generation
                 train_df = sampling_func(seed=fold, N=train_N)
                 val_df = sampling_func(seed=1000 + fold, N=VALIDATION_N)
@@ -213,7 +218,9 @@ for structure_size in STRUCTURE_SIZES:
                 structural_bases.append(('Empty', [], None))
                 
                 # B. Random Structures (5 distinct DAGs per fold)
-                for r_i in range(NUM_RANDOM_DAGS):
+
+                rand_range = range(NUM_RANDOM_DAGS)
+                for r_i in rand_range:
                     r_seed = fold * 1000 + r_i
                     rand_arcs = generate_random_arcs(nodes, seed=r_seed)
                     structural_bases.append((f'Rand_{r_i+1}', rand_arcs, r_seed))
@@ -225,14 +232,17 @@ for structure_size in STRUCTURE_SIZES:
                     
                     for (struct_label, arcs, struct_seed) in structural_bases:
                         
+                        if struct_label == 'Rand_1':
+                            continue
                         # Define the 3 Type Modes for this structure
                         # For 'Mixed', we need a seed. Use struct_seed if exists, else a fixed one for Empty.
                         type_seed = struct_seed if struct_seed is not None else (fold * 999)
                         
-                        type_modes = ['Gaussian', 'NonParametric', 'Mixed']
+                        type_modes = ['Gaussian', 'NonParametric']
                         
                         for t_mode in type_modes:
                             
+
                             # Construct the initial graph object
                             # We create a fresh seed for mixed types to ensure variety across folds/structs
                             # but consistency within this specific config
@@ -241,15 +251,16 @@ for structure_size in STRUCTURE_SIZES:
                             init_types = get_node_types_list(nodes, t_mode, method_cat, seed=mix_seed)
                             start_graph = create_bn_object(nodes, arcs, init_types, method_cat)
                             
-                            # Inner Grid: Test Ratios and Patience
-                            for test_ratio in GRID_TEST_RATIOS:
+                            # Inner Grid: K-fold and Patience
+                            for k_cv in GRID_K_FOLD:
                                 for patience in GRID_PATIENCE:
                                     
+
                                     # Unique ID for logging
-                                    run_desc = f"{method}|{struct_label}|{t_mode}|t{test_ratio}|p{patience}"
+                                    run_desc = f"{method}|{struct_label}|{t_mode}|k{k_cv}|p{patience}"
                                     
                                     # Create Score
-                                    score_obj = pb.HoldoutLikelihood(train_df, test_ratio=test_ratio, seed=10)
+                                    score_obj = pb.ValidatedLikelihood(train_df, seed=10, k=k_cv)
                                     
                                     t0 = time.time()
                                     try:
@@ -259,20 +270,18 @@ for structure_size in STRUCTURE_SIZES:
                                         
                                         # --- ESTIMATION ---
                                         if method == 'NR':
-                                        print(f"    Starting estimation for {run_desc}")
-                                        est_bn = hc.estimate(
-                                            operators=operators, score=score_obj, start=current_start, 
-                                            epsilon=0.01, patience=patience
-                                        )
-                                        print(f"    Estimation done for {run_desc}")
-                                        print(f"    Starting fit for {run_desc}")
-                                        est_bn.fit(train_df)
-                                        print(f"    Fit done for {run_desc}")
+                                            est_bn = hc.estimate(
+                                                operators=operators, score=score_obj, start=current_start, 
+                                                epsilon=0.01, patience=patience
+                                            )
+                                            est_bn.fit(train_df)
+                                            
+                                        elif method == 'UCV':
                                             est_bn = hc.estimate_wbm(
                                                 operators=operators, score=score_obj, start=current_start, 
-                                                epsilon=0.01, patience=patience, m_bselector=pb.UCV()
+                                                epsilon=0.01, patience=patience, m_bselector= ucv
                                             )
-                                            est_bn.fit_wbm(train_df, pb.UCV())
+                                            est_bn.fit_wbm(train_df, ucv)
                                             
                                         elif method == 'DPM':
                                             est_bn = hc.estimate(
@@ -294,7 +303,7 @@ for structure_size in STRUCTURE_SIZES:
                                             'method': method,
                                             'init_struct': struct_label,   # Empty, Rand_1, etc.
                                             'init_types': t_mode,          # Gaussian, NP, Mixed
-                                            'test_ratio': test_ratio,
+                                            'k_fold': k_cv,
                                             'patience': patience,
                                             'shd': shd_val,
                                             'slogl': val_slogl,
@@ -331,7 +340,7 @@ for structure_size in STRUCTURE_SIZES:
                                         df_res['method'] + "_" + 
                                         df_res['init_struct'] + "_" + 
                                         df_res['init_types'] + "_" +
-                                        "t" + df_res['test_ratio'].astype(str) + "_" +
+                                        "k" + df_res['k_fold'].astype(str) + "_" +
                                         "p" + df_res['patience'].astype(str)
                                     )
                                     df_res.to_csv(csv_path, index=False)
@@ -343,7 +352,7 @@ for structure_size in STRUCTURE_SIZES:
                         df_res['method'] + "_" + 
                         df_res['init_struct'] + "_" + 
                         df_res['init_types'] + "_" +
-                        "t" + df_res['test_ratio'].astype(str) + "_" +
+                        "k" + df_res['k_fold'].astype(str) + "_" +
                         "p" + df_res['patience'].astype(str)
                     )
                     df_res.to_csv(csv_path, index=False)
@@ -355,11 +364,10 @@ for structure_size in STRUCTURE_SIZES:
                     df_res['method'] + "_" + 
                     df_res['init_struct'] + "_" + 
                     df_res['init_types'] + "_" +
-                    "t" + df_res['test_ratio'].astype(str) + "_" +
+                    "k" + df_res['k_fold'].astype(str) + "_" +
                     "p" + df_res['patience'].astype(str)
                 )
                 df_res.to_csv(csv_path, index=False)
-                print(f"\n✓ Saved Grid Results (Fold {fold+1}/{NUM_FOLDS}) -> {csv_path}")
             
             # ========================================
             # SAVE & SUMMARIZE FOR THIS CONFIG
@@ -371,12 +379,11 @@ for structure_size in STRUCTURE_SIZES:
                 df_res['method'] + "_" + 
                 df_res['init_struct'] + "_" + 
                 df_res['init_types'] + "_" +
-                "t" + df_res['test_ratio'].astype(str) + "_" +
+                "k" + df_res['k_fold'].astype(str) + "_" +
                 "p" + df_res['patience'].astype(str)
             )
             
             df_res.to_csv(csv_path, index=False)
-            print(f"\n✓ Final Grid Results Saved -> {csv_path}")
             
             # --- SUMMARY TABLES ---
             # 1. High-level summary by Method + Init Mode (Averaging K and Patience)
@@ -414,10 +421,9 @@ for structure_size in STRUCTURE_SIZES:
                 plt.tight_layout()
                 plt.savefig(f"resultados_structure_learning/plot_types_{structure_size}N_{density_level}.png", dpi=150)
                 plt.close()
-                print(f"✓ Saved Type Comparison Plot")
 
             except Exception as e:
-                print(f"⚠️ Plotting Error: {e}")
+                pass
 
 
 print("\n🎉 EXTENDED GRID SEARCH COMPLETED!")
