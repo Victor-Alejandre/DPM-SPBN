@@ -38,7 +38,7 @@ density_levels = ['smooth', 'medium', 'rough']
 training_sizes = [100000]
 validation_sizes = [10000]
 n_components_grid = [10, 20]
-iterations = 10 
+iterations = 50 
 
 results = []
 for structure_size in structure_sizes:
