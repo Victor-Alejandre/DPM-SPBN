@@ -1,3 +1,10 @@
+// This implementation mirrors the implementation of the CAVI algorithm in the Scikit-learn library,
+// which is a python implementation of the Dirichlet Process Mixture (DPM) model using Variational Inference proposed
+//by Jordan and Blei (2006). The original code can be founded at:
+//https://github.com/scikit-learn/scikit-learn/blob/c5497b7f7eacfaff061cf68e09bcd48aa93d4d6b/sklearn/mixture/_bayesian_mixture.py
+//The current code is designed to be efficient and leverages the Eigen library for linear algebra operations with 
+// the implementation in C++.
+
 #include "dpm/CAVI_CPU.hpp" 
 #include <arrow/api.h>
 #include <dataset/dataset.hpp>

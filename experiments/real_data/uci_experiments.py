@@ -1,36 +1,79 @@
+"""
+Structure Learning and CPD Evaluation on Real UCI Datasets
+==========================================================
+
+This script conducts structure learning experiments using real-world, multivariate 
+datasets sourced from the UCI Machine Learning Repository. 
+
+Unlike synthetic experiments where a ground-truth Directed Acyclic Graph (DAG) 
+is known, real-world data lacks an underlying reference structure. Consequently, 
+we cannot evaluate models using structural metrics like the Structural Hamming 
+Distance (SHD). Instead, we rely on K-Fold cross-validation, measuring the 
+out-of-sample predictive capability of the learned Bayesian Networks by computing 
+the log-likelihood on held-out test folds.
+
+To accurately reflect practical machine learning workflows, the script executes a 
+systematic grid search over key structure learning hyperparameters—specifically, 
+the internal cross-validation folds used for scoring candidate graphs and the 
+search patience used during the hill-climbing process. 
+
+Methodology and Evaluated Models:
+---------------------------------
+The experiments focus on evaluating different Conditional Probability Distribution (CPD) 
+learning methodologies within the framework of Semiparametric Bayesian Networks (SPBNs). 
+We compare two main approaches for modeling the nonparametric continuous nodes:
+
+1. Kernel Density Estimation (KDE) approaches: 
+   These use classical bandwidth selectors. We evaluate Normal Reference (NR) and 
+   Unbiased Cross-Validation (UCV).
+2. Dirichlet Process Mixture (DPM) approaches: 
+   These maintain the conditional network structure but substitute the nonparametric 
+   CPD learners with mixture models, inferred via Coordinate Ascent Variational 
+   Inference (CAVI) and Dirichlet Process CAVI (DPCAVI).
+"""
+
 import os
 import gc
+import sys
 import time
+import warnings
 import pandas as pd
 import numpy as np
 import pybnesian as pb
 from sklearn.model_selection import KFold
-import warnings
 
+
+# Ignore warnings (such as deprecation warnings) to keep the experiment logs clean[cite: 16].
 warnings.filterwarnings('ignore')
 
-# ========================================
-# 1. CONFIGURATION
-# ========================================
+# ==============================================================================
+# 1. EXPERIMENT CONFIGURATION & GRIDS
+# ==============================================================================
 OUTPUT_PATH = 'pipeline_results'
 os.makedirs(OUTPUT_PATH, exist_ok=True)
 
-# Grid parameters
-N_SPLITS = 10
-GRID_N_COMPONENTS = [10, 20] # For CAVI/DPCAVI
-GRID_K_FOLD = [5, 10]        # k used by ValidatedLikelihood's internal cross-validation
-GRID_PATIENCE = [0, 5]       # patience used by GreedyHillClimbing during structure search
-METHODS = ['hc_nr', 'hc_ucv', 'SPBN_CAVI', 'SPBN_DPCAVI']
-TYPE_MODES = ['Gaussian', 'NonParametric'] # Replaces G_0 and G_1 conceptually
+# Grid parameters for robust evaluation and structural recovery tuning[cite: 16].
+N_SPLITS = 10                # 10-Fold Cross-Validation for the outer evaluation loop.
+GRID_K_FOLD = [5, 10]        # Folds used internally by ValidatedLikelihood for graph scoring.
+GRID_PATIENCE = [0, 5]       # Patience used by GreedyHillClimbing to escape local optima.
+GRID_N_COMPONENTS = [20] # Initial components allocated to Dirichlet Process Mixtures.
 
-# ========================================
+# Initial node type assignments for the empty starting graph.
+TYPE_MODES = ['Gaussian', 'NonParametric'] 
+
+# Core SPBN methods evaluated. 
+METHODS = ['NR', 'UCV', 'SPBN_CAVI', 'SPBN_DPCAVI']
+
+
+# ==============================================================================
 # 2. DATASET LOADER
-# ========================================
+# ==============================================================================
 def load_all_datasets():
-    """Loads all available datasets into a dictionary."""
+    """
+    Loads, cleans, and standardizes all available real-world UCI datasets into a 
+    dictionary. Removes IDs, class labels, and ensures numeric types[cite: 16].
+    """
     datasets = {}
-
-    
 
     # Glass Identification
     try:
@@ -82,29 +125,18 @@ def load_all_datasets():
 
     # Breast Cancer (WDBC)
     try:
-        # 1. Define the 10 base features computed for each cell nucleus
         base_features = [
             "radius", "texture", "perimeter", "area", "smoothness",
             "compactness", "concavity", "concave points", "symmetry", "fractal dimension"
         ]
-        
-        # 2. Generate the 30 feature names (mean, standard error, and worst) 
-        # based on the layout described in the attribute information
         features_mean = [f"{f}_mean" for f in base_features]
         features_se = [f"{f}_se" for f in base_features]
         features_worst = [f"{f}_worst" for f in base_features]
-        
-        # 3. Combine them into the final 32 column list
         col = ["id", "diagnosis"] + features_mean + features_se + features_worst
         
-        # 4. Load the dataset (Make sure to update the path to point to your new wdbc.data file)
         df = pd.read_csv('uci_datasets/breast_cancer/wdbc.data', header=None, names=col)
-        
-        # 5. Drop the ID and target columns to match your previous pipeline's behavior
         datasets['breast_cancer'] = df.drop(columns=["id", "diagnosis"]).dropna()
         datasets['breast_cancer'] = datasets['breast_cancer'].astype('float64')
-        
-        print(datasets['breast_cancer'].head())
     except Exception as e: 
         print(f"Skipping Breast Cancer: {e}")
 
@@ -112,15 +144,12 @@ def load_all_datasets():
     try:
         df = pd.read_csv('uci_datasets/travel_ratings/google_review_ratings.csv')
         df = df.drop(columns=['User', 'Unnamed: 25'])
-
-        # Remove duplicate rows
         df = df.drop_duplicates()
 
-        # Function to clean and convert columns to float
+        # Helper function to strip non-numeric characters from user ratings
         def clean_and_convert(series):
             return pd.to_numeric(series.astype(str).str.replace(r'[^\d.-]', '', regex=True), errors='coerce')
 
-        # Apply conversion to all columns
         df = df.apply(clean_and_convert)
         datasets['travel_ratings'] = df.dropna()
     except Exception as e: print(f"Skipping Travel Ratings: {e}")
@@ -133,43 +162,49 @@ def load_all_datasets():
         datasets['waveform'] = df.astype({c: 'float64' for c in df.select_dtypes(include='number').columns}).dropna()
     except Exception as e: print(f"Skipping Waveform: {e}")
 
-        # Gas Turbine Emission
+    # Gas Turbine Emission
     try:
         gas_df = pd.read_csv('uci_datasets/gas_turbine_emission/gt_2011.csv', sep=",")
         gas_df = gas_df.astype({col: 'float64' for col in gas_df.select_dtypes(include='number').columns})
 
+        # Concatenate multiple years into a single dataframe
         for year in [2012, 2013, 2014]:
             temp_df = pd.read_csv(f'uci_datasets/gas_turbine_emission/gt_{year}.csv', sep=",")
             gas_df = pd.concat([gas_df, temp_df], ignore_index=True)
             
-        # Convert to float
         datasets['gas_emission'] = gas_df.astype('float64').dropna()
     except Exception as e: 
         print(f"Skipping Gas Turbine: {e}")
 
     # MetroPT-3
     try:
-        
         df = pd.read_csv('uci_datasets/metropt/metropt.csv')
         df = df.drop(['Unnamed: 0', 'timestamp'], axis=1)
         df = df.astype({c: 'float64' for c in df.select_dtypes(include='number').columns})
 
-        # Check for columns with few unique values and drop those columns
+        # Remove columns with almost no variance/uniqueness to prevent singular matrices
         threshold = 10
         few_unique_columns = df.columns[df.nunique() < threshold]
         df = df.drop(columns=few_unique_columns)
         df = df.dropna()
+        
+        # Subsample to 50k to maintain reasonable experiment runtimes
         datasets['metropt'] = df.sample(n=50000, random_state=50000)
     except Exception as e: print(f"Skipping MetroPT-3: {e}")
 
     return datasets
 
-# ========================================
+
+# ==============================================================================
 # 3. HELPER FUNCTIONS
-# ========================================
+# ==============================================================================
 def get_node_types_list(nodes, type_mode, method_category):
-    """Returns a list of (node, type_object) for initialization."""
+    """
+    Generates a list of initial (node, CPD_Type) pairs to seed the empty starting graph.
+    The Hill-Climbing algorithm evaluates adding edges and mutating these node types dynamically.
+    """
     type_list = []
+    # DPM models utilize CDPMType; classical SPBN utilizes CKDEType.
     np_class = pb.CDPMType() if method_category == 'DPM' else pb.CKDEType()
     gauss_class = pb.LinearGaussianCPDType()
     
@@ -178,33 +213,31 @@ def get_node_types_list(nodes, type_mode, method_category):
         type_list.append((node, t))
     return type_list
 
-# ========================================
-# 4. MAIN PIPELINE
-# ========================================
+
+# ==============================================================================
+# 4. MAIN EXPERIMENT EXECUTION LOOP
+# ==============================================================================
 if __name__ == '__main__':
+    # Load all available UCI datasets into memory[cite: 16]
     datasets = load_all_datasets()
-    kf = KFold(n_splits=N_SPLITS, shuffle=True, random_state=1)
-    operators = pb.OperatorPool([pb.ArcOperatorSet(), pb.ChangeNodeTypeSet()])
     
-    # Store results dynamically
+    # KFold handles the outer cross-validation splitting to evaluate out-of-sample performance[cite: 16].
+    kf = KFold(n_splits=N_SPLITS, shuffle=True, random_state=1)
+    
+    # Initialize generic operators for structural search.
+    # ArcOperatorSet manages edge addition/removal/reversal.
+    # ChangeNodeTypeSet manages toggling nodes between Gaussian and Nonparametric assumptions.
+    operators = pb.OperatorPool([pb.ArcOperatorSet(), pb.ChangeNodeTypeSet()])
+    hc = pb.GreedyHillClimbing()
+    
     results_csv_path = f"{OUTPUT_PATH}/all_pipeline_results.csv"
     experiment_results = []
 
     print(f"\nLoaded {len(datasets)} dataset(s): {list(datasets.keys())}\n")
 
-    # --- NEW: Tracking flags to skip datasets and folds ---
-    target_dataset_reached = False
-
+    # Iterate through all available real-world datasets[cite: 16].
     for df_name, current_df in datasets.items():
-        # Check if we have reached the target starting dataset
-        if df_name == 'magic_gamma':
-            target_dataset_reached = True
         
-        # Skip everything until magic_gamma is found
-        if not target_dataset_reached:
-            print(f"Skipping dataset '{df_name}' as requested...")
-            continue
-
         n_rows, n_cols = current_df.shape
         mem_mb = current_df.memory_usage(deep=True).sum() / (1024 ** 2)
 
@@ -217,24 +250,36 @@ if __name__ == '__main__':
         columns = list(current_df.columns)
         
         fold_idx = 0
+        
+        # Outer loop: K-Fold cross-validation to get train/test splits[cite: 16].
         for train_index, test_index in kf.split(current_df):
             X_train, X_test = current_df.iloc[train_index], current_df.iloc[test_index]
-
-            # --- NEW: Skip the first 5 folds if we are on magic_gamma ---
-            if df_name == 'magic_gamma' and fold_idx < 5:
-                print(f"--- Skipping Fold {fold_idx + 1}/{N_SPLITS} for {df_name} ---")
-                fold_idx += 1
-                continue
 
             print(f"\n--- {df_name} | Fold {fold_idx + 1}/{N_SPLITS} | "
                   f"Train: {X_train.shape[0]} rows | Test: {X_test.shape[0]} rows ---")
             
             for method in METHODS:
-                method_cat = 'DPM' if 'SPBN' in method else 'Standard'
+                # Group methods into categories to establish correct search grids and node types
+                if method in ['NR', 'UCV']:
+                    # Standard SPBN methods perform structural search over folds and patience 
+                    # but do not utilize Dirichlet components.
+                    type_modes_to_run = TYPE_MODES
+                    k_folds_to_run = GRID_K_FOLD
+                    patiences_to_run = GRID_PATIENCE
+                    comps_to_run = [-1] 
+                    method_cat = 'Standard'
+                else: 
+                    # DPM-based SPBN methods evaluate structural grids AND mixture component grids.
+                    type_modes_to_run = TYPE_MODES
+                    k_folds_to_run = GRID_K_FOLD
+                    patiences_to_run = GRID_PATIENCE
+                    comps_to_run = GRID_N_COMPONENTS
+                    method_cat = 'DPM'
                 
-                for t_mode in TYPE_MODES:
-                    init_types = get_node_types_list(columns, t_mode, method_cat)
+                for t_mode in type_modes_to_run:
                     
+                    # Construct the initial empty graph to seed the search algorithm.
+                    init_types = get_node_types_list(columns, t_mode, method_cat)
                     if method_cat == 'DPM':
                         start_network = pb.DPMSemiparametricBN(columns, arcs=[], node_types=init_types)
                         NetworkClass = pb.DPMSemiparametricBN
@@ -242,24 +287,28 @@ if __name__ == '__main__':
                         start_network = pb.SemiparametricBN(columns, arcs=[], node_types=init_types)
                         NetworkClass = pb.SemiparametricBN
 
-                    comps_to_run = GRID_N_COMPONENTS if method_cat == 'DPM' else [None]
-
-                    for k_cv in GRID_K_FOLD:
-                        for patience in GRID_PATIENCE:
+                    for k_cv in k_folds_to_run:
+                        for patience in patiences_to_run:
                             for n_comp in comps_to_run:
                                 run_desc = (f"{df_name} | Fold {fold_idx} | {method} | {t_mode} | "
-                                            f"k={k_cv} | patience={patience} | c={n_comp}")
+                                            f"k={k_cv} | p={patience} | c={n_comp}")
                                 print(f"Running: {run_desc}")
 
                                 try:
-                                    # Construct scores & arguments
-                                    if method_cat == 'Standard':
+                                    # --------------------------------------------------
+                                    # SETUP: Scoring Object and Arguments
+                                    # --------------------------------------------------
+                                    # We use internal cross-validation (ValidatedLikelihood) to score candidate 
+                                    # graphs during the Hill-Climbing search.
+                                    if method in ['NR', 'UCV']:
                                         score_obj = pb.ValidatedLikelihood(X_train, seed=10, k=k_cv)
                                         args_obj = None
-                                    else:
+                                        
+                                    elif method in ['SPBN_CAVI', 'SPBN_DPCAVI']:
                                         dpm_args = {}
                                         cdpm_ref = pb.CDPMType()
 
+                                        # Map the Variational Inference method to all nonparametric nodes
                                         for node_name in columns:
                                             dict_key = (node_name, cdpm_ref) 
                                             if method == 'SPBN_CAVI':
@@ -271,38 +320,58 @@ if __name__ == '__main__':
                                         score_obj = pb.ValidatedLikelihood(X_train, seed=10, k=k_cv, construction_args=args_obj)
 
                                     current_start = start_network.clone()
-
-                                    # Execution
-                                    SPBNetwork = NetworkClass(columns)
-                                    hc = pb.GreedyHillClimbing()
                                     t_0 = time.time()
 
-                                    if method == 'hc_ucv':
-                                        SPBNetwork = hc.estimate_wbm(operators=operators, score=score_obj,
-                                                                     start=current_start, m_bselector=pb.UCV(),
-                                                                     epsilon=0.01, patience=patience)
-                                        SPBNetwork.fit_wbm(X_train, pb.UCV())
-                                    elif method == 'hc_nr':
-                                        SPBNetwork = hc.estimate(operators=operators, score=score_obj,
-                                                                 start=current_start, epsilon=0.01, patience=patience)
-                                        SPBNetwork.fit(X_train)
+                                    # --------------------------------------------------
+                                    # STAGE 1: Structure Search & STAGE 2: Parameter Fitting
+                                    # --------------------------------------------------
+                                    # Depending on the method, we utilize specialized estimation and fitting functions.
+                                    
+                                    if method == 'NR':
+                                        # Standard Hill-Climbing using Normal Reference for both search and parameter fitting.
+                                        est_model = hc.estimate(
+                                            operators=operators, score=score_obj,
+                                            start=current_start, epsilon=0.01, patience=patience
+                                        )
+                                        est_model.fit(X_train)
+                                        
+                                    elif method == 'UCV':
+                                        # UCV requires a specific bandwidth selector object passed to both estimation and fitting.
+                                        ucv_selector = pb.UCV()
+                                        est_model = hc.estimate_wbm(
+                                            operators=operators, score=score_obj,
+                                            start=current_start, epsilon=0.01, patience=patience, 
+                                            m_bselector=ucv_selector
+                                        )
+                                        est_model.fit_wbm(X_train, ucv_selector)
+                                        
                                     elif method in ['SPBN_CAVI', 'SPBN_DPCAVI']:
-                                        SPBNetwork = hc.estimate(operators=operators, score=score_obj,
-                                                                 start=current_start, epsilon=0.01, patience=patience)
-                                        SPBNetwork.fit(X_train, args_obj)
+                                        # DPM variants pass their constructed inference arguments to the base search and fit methods.
+                                        est_model = hc.estimate(
+                                            operators=operators, score=score_obj,
+                                            start=current_start, epsilon=0.01, patience=patience
+                                        )
+                                        est_model.fit(X_train, args_obj)
 
-                                    t_1 = time.time()
-                                    total_time = t_1 - t_0
-
-                                    # Metrics & Saving
-                                    slog = float(SPBNetwork.slogl(X_test))
-
-                                    comp_str = f"_c{n_comp}" if n_comp else ""
+                                    total_time = time.time() - t_0
+                                    
+                                    # --------------------------------------------------
+                                    # EVALUATION
+                                    # --------------------------------------------------
+                                    # Evaluate the learned structure and parameters against the held-out test fold.
+                                    slog = float(est_model.slogl(X_test))
+                                    
+                                    # --------------------------------------------------
+                                    # MODEL SAVING & METRICS LOGGING
+                                    # --------------------------------------------------
+                                    comp_str = f"_c{n_comp}" if n_comp != -1 else ""
                                     net_file = (f"{OUTPUT_PATH}/{NetworkClass.__name__}_{method}_{t_mode}"
                                                 f"_k{k_cv}_p{patience}{comp_str}_{df_name}_{fold_idx}")
-                                    SPBNetwork.save(net_file, include_cpd=True)
+                                    est_model.save(net_file, include_cpd=True)
 
-                                    # IMPORTANT: Append to CSV directly to preserve past runs if file exists
+                                    # Clear objects tying up C++ backend memory
+                                    del score_obj, current_start
+
                                     new_result = pd.DataFrame([{
                                         'dataset': df_name,
                                         'n_rows': n_rows,
@@ -312,22 +381,25 @@ if __name__ == '__main__':
                                         'learning_method': method,
                                         'k_fold': k_cv,
                                         'patience': patience,
-                                        'n_components': n_comp if n_comp else 'N/A',
+                                        'n_components': n_comp if n_comp != -1 else 'N/A',
                                         'log_likelihood': slog,
                                         'time': total_time
                                     }])
                                     
+                                    # Append incrementally to the CSV so partial results are safe against crashes[cite: 16].
                                     file_exists = os.path.isfile(results_csv_path)
                                     new_result.to_csv(results_csv_path, mode='a', header=not file_exists, index=False)
 
-                                    del SPBNetwork, score_obj, hc, current_start
+                                    del est_model
                                     gc.collect()
 
                                 except Exception as e:
                                     print(f"  [ERROR] Failed on {run_desc}: {e}")
+                                    if 'est_model' in locals(): del est_model
+                                    if 'score_obj' in locals(): del score_obj
                                     if 'current_start' in locals(): del current_start
                                     gc.collect()
 
             fold_idx += 1
 
-    print("\n🎉 ALL TARGETED PIPELINE EXPERIMENTS COMPLETED!")
+    print("\n🎉 ALL REAL-WORLD UCI PIPELINE EXPERIMENTS COMPLETED SUCCESSFULLY!")

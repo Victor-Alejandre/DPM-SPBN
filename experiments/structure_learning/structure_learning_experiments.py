@@ -24,7 +24,7 @@ The primary focus is on Semiparametric Bayesian Networks (SPBNs). We compare:
    Cross-Validation (UCV).
 2. A novel architecture that maintains the SPBN structure but substitutes the CPD 
    learners for nonparametric nodes with Dirichlet Process Mixtures (DPMs), utilizing 
-   Variational Inference (CAVI) and Dirichlet Process CAVI (DPCAVI).
+   Variational Inference (CAVI) and Dirichlet prior CAVI (DPCAVI).
 
 We also include standalone DPM models (DPM_CAVI, DPM_DPCAVI). These models do not 
 perform structure learning; they simply model the entire joint distribution of the 
