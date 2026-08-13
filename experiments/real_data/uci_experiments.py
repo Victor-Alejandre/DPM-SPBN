@@ -29,7 +29,19 @@ We compare two main approaches for modeling the nonparametric continuous nodes:
 2. Dirichlet Process Mixture (DPM) approaches: 
    These maintain the conditional network structure but substitute the nonparametric 
    CPD learners with mixture models, inferred via Coordinate Ascent Variational 
-   Inference (CAVI) and Dirichlet Process CAVI (DPCAVI).
+   Inference (CAVI) and Dirichlet Prior CAVI (DPCAVI).
+
+Handling Large Datasets:
+------------------------
+For computationally heavy datasets (e.g., 'gas_emission' and 'metropt'), evaluating 
+every candidate graph using Unbiased Cross-Validation (UCV) during the hill-climbing 
+structure search phase becomes intractable. To maintain scalability, these specific 
+datasets utilize a blended 'NR_UCV' approach when the UCV method is queued. 
+
+This hybrid approach leverages the computationally cheaper Normal Reference (NR) method 
+to navigate the search space and learn the structure. Once the optimal graph structure 
+is found, it applies the more rigorous UCV bandwidth selection exclusively for the final 
+parameter fitting phase.
 """
 
 import os
@@ -43,7 +55,7 @@ import pybnesian as pb
 from sklearn.model_selection import KFold
 
 
-# Ignore warnings (such as deprecation warnings) to keep the experiment logs clean[cite: 16].
+# Ignore warnings (such as deprecation warnings) to keep the experiment logs clean.
 warnings.filterwarnings('ignore')
 
 # ==============================================================================
@@ -52,7 +64,7 @@ warnings.filterwarnings('ignore')
 OUTPUT_PATH = 'pipeline_results'
 os.makedirs(OUTPUT_PATH, exist_ok=True)
 
-# Grid parameters for robust evaluation and structural recovery tuning[cite: 16].
+# Grid parameters for robust evaluation and structural recovery tuning.
 N_SPLITS = 10                # 10-Fold Cross-Validation for the outer evaluation loop.
 GRID_K_FOLD = [5, 10]        # Folds used internally by ValidatedLikelihood for graph scoring.
 GRID_PATIENCE = [0, 5]       # Patience used by GreedyHillClimbing to escape local optima.
@@ -71,7 +83,7 @@ METHODS = ['NR', 'UCV', 'SPBN_CAVI', 'SPBN_DPCAVI']
 def load_all_datasets():
     """
     Loads, cleans, and standardizes all available real-world UCI datasets into a 
-    dictionary. Removes IDs, class labels, and ensures numeric types[cite: 16].
+    dictionary. Removes IDs, class labels, and ensures numeric types[cite: 3].
     """
     datasets = {}
 
@@ -201,7 +213,7 @@ def load_all_datasets():
 def get_node_types_list(nodes, type_mode, method_category):
     """
     Generates a list of initial (node, CPD_Type) pairs to seed the empty starting graph.
-    The Hill-Climbing algorithm evaluates adding edges and mutating these node types dynamically.
+    The Hill-Climbing algorithm evaluates adding edges and mutating these node types dynamically[cite: 3].
     """
     type_list = []
     # DPM models utilize CDPMType; classical SPBN utilizes CKDEType.
@@ -218,15 +230,15 @@ def get_node_types_list(nodes, type_mode, method_category):
 # 4. MAIN EXPERIMENT EXECUTION LOOP
 # ==============================================================================
 if __name__ == '__main__':
-    # Load all available UCI datasets into memory[cite: 16]
+    # Load all available UCI datasets into memory
     datasets = load_all_datasets()
     
-    # KFold handles the outer cross-validation splitting to evaluate out-of-sample performance[cite: 16].
+    # KFold handles the outer cross-validation splitting to evaluate out-of-sample performance[cite: 3].
     kf = KFold(n_splits=N_SPLITS, shuffle=True, random_state=1)
     
     # Initialize generic operators for structural search.
     # ArcOperatorSet manages edge addition/removal/reversal.
-    # ChangeNodeTypeSet manages toggling nodes between Gaussian and Nonparametric assumptions.
+    # ChangeNodeTypeSet manages toggling nodes between Gaussian and Nonparametric assumptions[cite: 3].
     operators = pb.OperatorPool([pb.ArcOperatorSet(), pb.ChangeNodeTypeSet()])
     hc = pb.GreedyHillClimbing()
     
@@ -235,7 +247,7 @@ if __name__ == '__main__':
 
     print(f"\nLoaded {len(datasets)} dataset(s): {list(datasets.keys())}\n")
 
-    # Iterate through all available real-world datasets[cite: 16].
+    # Iterate through all available real-world datasets[cite: 3].
     for df_name, current_df in datasets.items():
         
         n_rows, n_cols = current_df.shape
@@ -251,7 +263,7 @@ if __name__ == '__main__':
         
         fold_idx = 0
         
-        # Outer loop: K-Fold cross-validation to get train/test splits[cite: 16].
+        # Outer loop: K-Fold cross-validation to get train/test splits.
         for train_index, test_index in kf.split(current_df):
             X_train, X_test = current_df.iloc[train_index], current_df.iloc[test_index]
 
@@ -325,7 +337,8 @@ if __name__ == '__main__':
                                     # --------------------------------------------------
                                     # STAGE 1: Structure Search & STAGE 2: Parameter Fitting
                                     # --------------------------------------------------
-                                    # Depending on the method, we utilize specialized estimation and fitting functions.
+                                    # Depending on the method, we utilize specialized estimation and fitting functions[cite: 3].
+                                    logged_method = method
                                     
                                     if method == 'NR':
                                         # Standard Hill-Climbing using Normal Reference for both search and parameter fitting.
@@ -338,12 +351,36 @@ if __name__ == '__main__':
                                     elif method == 'UCV':
                                         # UCV requires a specific bandwidth selector object passed to both estimation and fitting.
                                         ucv_selector = pb.UCV()
-                                        est_model = hc.estimate_wbm(
-                                            operators=operators, score=score_obj,
-                                            start=current_start, epsilon=0.01, patience=patience, 
-                                            m_bselector=ucv_selector
-                                        )
-                                        est_model.fit_wbm(X_train, ucv_selector)
+                                        
+                                        # --- COMPUTATIONAL ADAPTATION FOR MASSIVE DATASETS ---
+                                        # Running standard UCV bandwidth selection during the exhaustive Hill-Climbing
+                                        # search on massive datasets is computationally prohibitive due to the volume 
+                                        # of candidate graphs evaluated. 
+                                        # Therefore, we substitute a blended 'NR_UCV' strategy:
+                                        if df_name in ['gas_emission', 'metropt']:
+                                            # 1. Structure Learning Phase: Use Normal Reference (NR). 
+                                            # By invoking standard `hc.estimate`, the algorithm defaults to the score_obj 
+                                            # logic which uses the computationally lighter NR method to lock in the final structure.
+                                            est_model = hc.estimate(
+                                                operators=operators, score=score_obj,
+                                                start=current_start, epsilon=0.01, patience=patience
+                                            )
+                                            # 2. Parameter Fitting Phase: Use UCV. 
+                                            # Once the final graph architecture is decided, we execute `fit_wbm` passing 
+                                            # the UCV selector to fit the exact parameters more rigorously.
+                                            est_model.fit_wbm(X_train, ucv_selector)
+                                            
+                                            # Log this run distinctly in the CSV so we know this adaptation occurred
+                                            logged_method = 'NR_UCV'
+                                        else:
+                                            # Standard UCV strategy: `estimate_wbm` uses UCV throughout both the 
+                                            # exhaustive structural search AND final parameter fitting.
+                                            est_model = hc.estimate_wbm(
+                                                operators=operators, score=score_obj,
+                                                start=current_start, epsilon=0.01, patience=patience, 
+                                                m_bselector=ucv_selector
+                                            )
+                                            est_model.fit_wbm(X_train, ucv_selector)
                                         
                                     elif method in ['SPBN_CAVI', 'SPBN_DPCAVI']:
                                         # DPM variants pass their constructed inference arguments to the base search and fit methods.
@@ -358,14 +395,14 @@ if __name__ == '__main__':
                                     # --------------------------------------------------
                                     # EVALUATION
                                     # --------------------------------------------------
-                                    # Evaluate the learned structure and parameters against the held-out test fold.
+                                    # Evaluate the learned structure and parameters against the held-out test fold[cite: 3].
                                     slog = float(est_model.slogl(X_test))
                                     
                                     # --------------------------------------------------
                                     # MODEL SAVING & METRICS LOGGING
                                     # --------------------------------------------------
                                     comp_str = f"_c{n_comp}" if n_comp != -1 else ""
-                                    net_file = (f"{OUTPUT_PATH}/{NetworkClass.__name__}_{method}_{t_mode}"
+                                    net_file = (f"{OUTPUT_PATH}/{NetworkClass.__name__}_{logged_method}_{t_mode}"
                                                 f"_k{k_cv}_p{patience}{comp_str}_{df_name}_{fold_idx}")
                                     est_model.save(net_file, include_cpd=True)
 
@@ -378,7 +415,7 @@ if __name__ == '__main__':
                                         'n_cols': n_cols,
                                         'fold': fold_idx,
                                         'initial_network': t_mode,
-                                        'learning_method': method,
+                                        'learning_method': logged_method,
                                         'k_fold': k_cv,
                                         'patience': patience,
                                         'n_components': n_comp if n_comp != -1 else 'N/A',
@@ -386,7 +423,7 @@ if __name__ == '__main__':
                                         'time': total_time
                                     }])
                                     
-                                    # Append incrementally to the CSV so partial results are safe against crashes[cite: 16].
+                                    # Append incrementally to the CSV so partial results are safe against crashes.
                                     file_exists = os.path.isfile(results_csv_path)
                                     new_result.to_csv(results_csv_path, mode='a', header=not file_exists, index=False)
 
