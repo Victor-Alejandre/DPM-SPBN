@@ -14,6 +14,23 @@ Furthermore, the proposed CPD modelling improves the performance of HC for semip
 
 Finally, our results demonstrate the advantages of the Bayesian network design itself. In both fixed-structure and structure-learning settings, DPM-SPBN outperforms a pure DPM approach for density estimation, highlighting the benefits of combining DPM-based non-parametric modelling with the structural representation provided by Bayesian networks.
 
+
+## Relationship to Previous Work
+
+This repository extends the implementation presented in
+[Bandwidth Selection on Semiparametric Bayesian Networks](https://github.com/Victor-Alejandre/BandwidthSelection).
+
+Parts of the codebase have been reused and further developed from the
+original repository. This project introduces new functionality, inference
+methods, and experimental components for Dirichlet Process Mixture-based
+modelling in semiparametric Bayesian networks.
+
+The original repository is licensed under the MIT License. The reused and
+modified code in this repository is distributed in accordance with the terms
+of the MIT License.
+
+
+
 ### Key Features
 - Integration of Dirichlet Process Mixtures for CPD modelling into semiparametric Bayesian network learning frameworks for both parameters and structure.
 - Underlying implementation in C++ for performance optimization following the original PyBNesian package.
@@ -57,20 +74,6 @@ For installation instructions, see [installation.md](/installation.md).
 
 A detailed guide on how to use the bandwidth selectors is available in the [vignette.md](vignette.md).
 
-
-## Relationship to Previous Work
-
-This repository extends the implementation presented in
-[Bandwidth Selection on Semiparametric Bayesian Networks](https://github.com/Victor-Alejandre/BandwidthSelection).
-
-Parts of the codebase have been reused and further developed from the
-original repository. This project introduces new functionality, inference
-methods, and experimental components for Dirichlet Process Mixture-based
-modelling in semiparametric Bayesian networks.
-
-The original repository is licensed under the MIT License. The reused and
-modified code in this repository is distributed in accordance with the terms
-of the MIT License.
 
 
 ## License
