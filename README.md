@@ -10,7 +10,7 @@ The DPM model is a fundamental model within Bayesian nonparametrics. Because pos
 
 In addition to parameter learning, these inference methods can be incorporated into structure learning procedures, such as Hill Climbing (HC). The experimental results show that the proposed inference methods, combined with the new DPM-based CPD modelling, outperform current state-of-the-art Bayesian network approaches for modelling continuous variables [4,7,8,9] in terms of density estimation when the network structure is known.
 
-Furthermore, the proposed CPD modelling improves the performance of HC for semiparametric Bayesian networks compared with current state-of-the-art approaches using NR and UCV as bandwidth selection methods [7]. The improvements are observed in both Structural Hamming Distance (SHD) and density estimation performance.
+Furthermore, the proposed CPD modelling improves the performance of HC for semiparametric Bayesian networks compared with current state-of-the-art approaches using NR and UCV as bandwidth selection methods [4]. The improvements are observed in both Structural Hamming Distance (SHD) and density estimation performance.
 
 Finally, our results demonstrate the advantages of the Bayesian network design itself. In both fixed-structure and structure-learning settings, DPM-SPBN outperforms a pure DPM approach for density estimation, highlighting the benefits of combining DPM-based non-parametric modelling with the structural representation provided by Bayesian networks.
 
@@ -53,7 +53,7 @@ of the MIT License.
 
 ## Bandwidth Selectors Extension
 
-The original PyBNesian package [7] introduces a Python library with core methods implemented in C++, leveraging GPU computation via OpenCL. It provides a complete environment for SPBNs, a type of Bayesian Network, while also supporting traditional BN models such as discrete and Gaussian networks. SPBNs integrate both parametric and non-parametric approaches for density estimation. Since BNs involve both parameter and structure learning, PyBNesian offers support for both. In the non-parametric approach, the bandwidth parameter for conditional kernel density estimators (CKDEs) is selected using the normal rule. For structure learning, both the PC and Hill-Climbing (HC) algorithms are available. **A GPU is required** for use of this library.
+The original PyBNesian package [10] introduces a Python library with core methods implemented in C++, leveraging GPU computation via OpenCL. It provides a complete environment for SPBNs, a type of Bayesian Network, while also supporting traditional BN models such as discrete and Gaussian networks. SPBNs integrate both parametric and non-parametric approaches for density estimation. Since BNs involve both parameter and structure learning, PyBNesian offers support for both. In the non-parametric approach, the bandwidth parameter for conditional kernel density estimators (CKDEs) is selected using the normal rule. For structure learning, both the PC and Hill-Climbing (HC) algorithms are available. **A GPU is required** for use of this library.
 
 In this work, we extend PyBNesian while preserving its original functionality. The bandwidth selectors UCV, SCV, and PI have been implemented in C++ with GPU acceleration, following the package’s existing structure. These bandwidth selectors serve as parameter learning methods in the non-parametric approach, as they determine the bandwidth of CKDEs used in non-parametric nodes. They can be applied within a fixed structure and are also integrated into the HC algorithm for structure learning, where parameter estimation is performed at each iteration.
 
@@ -91,4 +91,4 @@ This project is licensed under the [LICENSE](LICENSE) file in the repository.
 7. A. Hanea, O. M. Napoles, D. Ababei, Non-parametric bayesian networks: Improving theory and reviewing applications, Reliability Engineering & System Safety 144 (2015) 265–284.
 8. G. Elidan, Copula bayesian networks, Advances in neural information processing systems 23 (2010).
 9. S. Boukabour, A. Masmoudi, Semiparametric bayesian networks for continuous data, Communications in Statistics - Theory and Methods 50 (2021) 5974–5996
-10. Atienza, D., Bielza, C., Larrañaga, P., 2022a. PyB
+10. Atienza, D., Bielza, C., Larrañaga, P., 2022a. PyBNesian: An extensible Python package for Bayesian networks. Neurocomputing 504, 204–209.
