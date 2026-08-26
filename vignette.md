@@ -3,9 +3,9 @@
 ## 1. Introduction
 This vignette provides a guide on how to use Dirichlet Process Mixtures (DPMs) for density estimation in the non-parametric components of Semiparametric Bayesian Networks (SPBNs). This new approach substitutes standard Kernel Density Estimators (KDEs) with DPMs to reduce the required number of components and improve inference efficiency. 
 
-Because posterior inference in DPMs generally does not admit a closed-form solution, approximate inference methods are required[cite: 6]. This package implements three deterministic Variational Inference approaches to solve this:
-* **CAVI (Coordinate Ascent Variational Inference):** A standard mean-field variational algorithm that converts the inference problem into an optimization problem, bounding the marginal probabilities[cite: 6]. 
-* **DPCAVI:** An extension of CAVI that places a Dirichlet Process (DP) prior on the scaling parameter α, allowing the model to automatically learn the parameter that controls the creation of new mixture components[cite: 6].
+Because posterior inference in DPMs generally does not admit a closed-form solution, approximate inference methods are required. This package implements three deterministic Variational Inference approaches to solve this:
+* **CAVI (Coordinate Ascent Variational Inference):** A standard mean-field variational algorithm that converts the inference problem into an optimization problem, bounding the marginal probabilities. 
+* **DPCAVI:** An extension of CAVI that places a Dirichlet Process (DP) prior on the scaling parameter α, allowing the model to automatically learn the parameter that controls the creation of new mixture components.
 * **MemoizedDPCAVI:** A batch-processing variation of DPCAVI designed for large-scale datasets, converging faster by utilizing an automatic heuristic to establish the maximum number of components.
 
 ## 2. Setup and Data Loading
@@ -115,4 +115,4 @@ If you wish to use the Dirichlet Process Mixture model outside of the Bayesian N
 
 ## References
 1. Alejandre, V., Bielza, C., & Larrañaga, P. (in submission). Bandwidth selectors on semiparametric Bayesian networks. Information Sciences.
-2. Blei, D. M., & Jordan, M. I. (2006). Variational inference for Dirichlet process mixtures. *Bayesian Analysis*, 1(1), 121-144[cite: 6].
+2. Blei, D. M., & Jordan, M. I. (2006). Variational inference for Dirichlet process mixtures. *Bayesian Analysis*, 1(1), 121-144.
