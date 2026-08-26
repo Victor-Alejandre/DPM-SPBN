@@ -1,14 +1,14 @@
 # Dirichlet Process Mixtures Semiparametric Bayesian Networks
 
-This repository contains the implementation of the Dirichlet Process Mixtures Semiparametric Bayesian Networks model [1], together with the experiments presented in the associated publication, with the aim of ensuring reproducibility.
+This repository contains the implementation of the Dirichlet Process Mixtures Semiparametric Bayesian Networks (DPM-SPBN) model [1], together with the experiments presented in the associated publication, with the aim of ensuring reproducibility.
 
-The proposed approach introduces a new conditional probability distribution (CPD) modelling method based on Dirichlet Process Mixtures for the non-parametric component of semiparametric Bayesian networks. The experimental results demonstrate improvements in density estimation and structure learning while maintaining competitive computational training times. In addition, the proposed method improves inference efficiency and reduces the number of components required in the CPD mixtures, resulting in a more compact and interpretable model.
+The proposed approach introduces a new conditional probability distribution (CPD) modelling method based on Dirichlet Process Mixtures (DPM) [2] for the non-parametric component of semiparametric Bayesian networks. The experimental results demonstrate improvements in density estimation and structure learning while maintaining competitive computational training times. In addition, the proposed method improves inference efficiency and reduces the number of components required in the CPD mixtures, resulting in a more compact and interpretable model.
 
-Bayesian networks [3], and specifically SPBNs, are probabilistic graphical models that efficiently factorize the joint probability distribution of a set of features by leveraging conditional independence between them. This results in reduced computational effort for joint density estimation.  Bayesian network consists of a graph that encodes these conditional independence relationships, along with a set of conditional distributions associated with each node (feature), conditioned on its parent nodes in the graph.
+Bayesian networks [3], and specifically semiparametric Bayesian networks [4], are probabilistic graphical models that efficiently factorize the joint probability distribution of a set of features by leveraging conditional independence between them. This results in reduced computational effort for joint density estimation.  Bayesian network consists of a graph that encodes these conditional independence relationships, along with a set of conditional distributions associated with each node (feature), conditioned on its parent nodes in the graph.
 
-The Dirichlet Process Mixture (DPM) is a fundamental model within Bayesian nonparametrics. Because posterior inference in DPMs generally does not admit a closed-form solution, approximate inference methods are required. In this work, we implement Coordinate Ascent Variational Inference (CAVI) [2] and Memoized Variational Inference [3], the latter extending the former. These methods are used for inference in DPM-based conditional probability distributions (CPDs) for the non-parametric nodes of the proposed semiparametric Bayesian networks.
+The DPM model is a fundamental model within Bayesian nonparametrics. Because posterior inference in DPMs generally does not admit a closed-form solution, approximate inference methods are required. In this work, we implement Coordinate Ascent Variational Inference (CAVI) [5] and Memoized Variational Inference [6], the latter extending the former. These methods are used for inference in DPM-based conditional probability distributions (CPDs) for the non-parametric nodes of the proposed SPBNs.
 
-In addition to parameter learning, these inference methods can be incorporated into structure learning procedures, such as Hill Climbing (HC). The experimental results show that the proposed inference methods, combined with the new DPM-based CPD modelling, outperform current state-of-the-art Bayesian network approaches for modelling continuous variables [4,5,6] in terms of density estimation when the network structure is known.
+In addition to parameter learning, these inference methods can be incorporated into structure learning procedures, such as Hill Climbing (HC). The experimental results show that the proposed inference methods, combined with the new DPM-based CPD modelling, outperform current state-of-the-art Bayesian network approaches for modelling continuous variables [4,7,8,9] in terms of density estimation when the network structure is known.
 
 Furthermore, the proposed CPD modelling improves the performance of HC for semiparametric Bayesian networks compared with current state-of-the-art approaches using NR and UCV as bandwidth selection methods [7]. The improvements are observed in both Structural Hamming Distance (SHD) and density estimation performance.
 
@@ -83,11 +83,12 @@ This project is licensed under the [LICENSE](LICENSE) file in the repository.
 
 ## References
 1. Alejandre, V., Bielza, C., & Larrañaga, P. (in submission). Bandwidth selectors on semiparametric Bayesian networks. Information Sciences.
-2. Atienza, D., Bielza, C., Larrañaga, P., 2022b. Semiparametric Bayesian networks. Information Sciences 584, 564–582.
-3. D. Koller and N. Friedman, Probabilistic Graphical Models: Principles and Techniques, The MIT Press, 2009.
-4. Duong, T., Hazelton, M.L., 2005. Cross-validation bandwidth matrices for multivariate kernel density estimation. Scandinavian Journal of Statistics
-32, 485–506.
-5. Chacón, J.E., Duong, T., 2011. Unconstrained pilot selectors for smoothed cross-validation. Australian & New Zealand Journal of Statistics 53,
-331–351.
-6. Chacón, J.E., Duong, T., 2010. Multivariate plug-in bandwidth selection with unconstrained pilot bandwidth matrices. Test 19, 375–398.
-7. Atienza, D., Bielza, C., Larrañaga, P., 2022a. PyB
+2. C. E. Antoniak, Mixtures of Dirichlet processes with applications to Bayesian nonparametric problems, The annals of statistics (1974) 1152–1174.
+3. D. Koller and N. Friedman, Probabilistic Graphical Models: Principles and Techniques, The MIT Press, 2009. 
+4. Atienza, D., Bielza, C., Larrañaga, P., 2022b. Semiparametric Bayesian networks. Information Sciences 584, 564–582.
+5. D. M. Blei, M. I. Jordan, Variational inference for Dirichlet process mixtures, Bayesian Analysis 1 (2006) 121 – 143. doi:10.1214/06-BA104.
+6. M. C. Hughes, E. Sudderth, Memoized online variational inference for dirichlet process mixture models, Advances in neural information processing systems 26 (2013).
+7. A. Hanea, O. M. Napoles, D. Ababei, Non-parametric bayesian networks: Improving theory and reviewing applications, Reliability Engineering & System Safety 144 (2015) 265–284.
+8. G. Elidan, Copula bayesian networks, Advances in neural information processing systems 23 (2010).
+9. S. Boukabour, A. Masmoudi, Semiparametric bayesian networks for continuous data, Communications in Statistics - Theory and Methods 50 (2021) 5974–5996
+10. Atienza, D., Bielza, C., Larrañaga, P., 2022a. PyB
