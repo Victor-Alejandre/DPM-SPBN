@@ -1,4 +1,4 @@
-# Bandwidth Selectors on Semiparametric Bayesian Networks
+# Dirichlet Process Mixtures Semiparametric Bayesian Networks
 
 This repository contains the implementation of the Dirichlet Process Mixtures Semiparametric Bayesian Networks model [1], together with the experiments presented in the associated publication, with the aim of ensuring reproducibility.
 
@@ -57,10 +57,25 @@ For installation instructions, see [installation.md](/installation.md).
 
 A detailed guide on how to use the bandwidth selectors is available in the [vignette.md](vignette.md).
 
+
+## Relationship to Previous Work
+
+This repository extends the implementation presented in
+[Bandwidth Selection on Semiparametric Bayesian Networks](https://github.com/Victor-Alejandre/BandwidthSelection).
+
+Parts of the codebase have been reused and further developed from the
+original repository. This project introduces new functionality, inference
+methods, and experimental components for Dirichlet Process Mixture-based
+modelling in semiparametric Bayesian networks.
+
+The original repository is licensed under the MIT License. The reused and
+modified code in this repository is distributed in accordance with the terms
+of the MIT License.
+
+
 ## License
 
 This project is licensed under the [LICENSE](LICENSE) file in the repository.
-
 
 
 ## References
