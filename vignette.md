@@ -1,150 +1,118 @@
-# Vignette: Bandwidth Selection for Semi-Parametric Bayesian Networks (SPBNs)
+# Vignette: Dirichlet Process Mixtures for Semiparametric Bayesian Networks (DPM-SPBNs)
 
-## 1. Introduction  
-This vignette provides an overview of how to use the **UCV, SCV, and PI** bandwidth selectors for density estimation in **Semiparametric Bayesian Networks (SPBNs)**. These selectors enhance both **parameter and structure learning**, leading to improved density estimation.
+## 1. Introduction
+This vignette provides a guide on how to use Dirichlet Process Mixtures (DPMs) for density estimation in the non-parametric components of Semiparametric Bayesian Networks (SPBNs). This new approach substitutes standard Kernel Density Estimators (KDEs) with DPMs to reduce the required number of components and improve inference efficiency. 
 
-## 2. Installation  
-We recommend using a virtual environment for running and utilizing this extension of PyBNesian. For installation instructions, please refer to the [Installation Guide](installation.md). Additionally, ensure all dependencies are installed:
+Because posterior inference in DPMs generally does not admit a closed-form solution, approximate inference methods are required[cite: 6]. This package implements three deterministic Variational Inference approaches to solve this:
+* **CAVI (Coordinate Ascent Variational Inference):** A standard mean-field variational algorithm that converts the inference problem into an optimization problem, bounding the marginal probabilities[cite: 6]. 
+* **DPCAVI:** An extension of CAVI that places a Dirichlet Process (DP) prior on the scaling parameter α, allowing the model to automatically learn the parameter that controls the creation of new mixture components[cite: 6].
+* **MemoizedDPCAVI:** A batch-processing variation of DPCAVI designed for large-scale datasets, converging faster by utilizing an automatic heuristic to establish the maximum number of components.
 
-```sh
+## 2. Setup and Data Loading
+Ensure that PyBNesian and its dependencies are installed in your environment. A GPU with OpenCL support is highly recommended for efficient computation[cite: 3].
 
-pip install -r requirements.txt
+### 2.1 Import Required Modules
+    import numpy as np
+    import pandas as pd
+    import pybnesian as pb
 
-```
+### 2.2 Load or Simulate Data
+    # Simulate continuous multivariate data
+    data = pd.DataFrame(
+        np.random.multivariate_normal([0, 0, 0, 0], np.array([
+            [0.97, 0.85, 0.29, 0.62],
+            [0.85, 0.82, 0.56, 0.46],
+            [0.29, 0.56, 0.74, 0.40],
+            [0.62, 0.46, 0.40, 0.81]
+        ]), 1000),
+        columns=['A', 'B', 'C', 'D']
+    )
 
-Alternatively, install the key libraries manually:
+## 3. Initializing the Three Inference Methods
+Before learning parameters or structure, you must choose and configure one of the three available variational inference methods for the DPMs[cite: 4, 5]. 
 
-```sh
+    # Method 1: Standard CAVI
+    # Requires defining a fixed maximum number of components.
+    cavi_method = pb.CAVI(n_components=20)
+    
+    # Method 2: DPCAVI (CAVI with a DP prior on alpha)
+    # Allows the model to better adapt the effective number of components.
+    dpcavi_method = pb.DPCAVI(n_components=20)
+    
+    # Method 3: Memoized DPCAVI
+    # Batch variation optimized for large datasets with heuristic component allocation.
+    memoized_method = pb.MemoizedDPCAVI(
+        batch_size=1000, 
+        birth_freq=5, 
+        birth_max_iter=15, 
+        max_iter=100
+    )
 
-pip install pytest==8.1.1 pandas==2.2.1 numpy==1.26.4 pyarrow==8.0.0 pybind11==2.12.0 scipy==1.13.0
+## 4. Training a DPM-SPBN (Parameter Learning)
+To define a DPM-SPBN, we use the `pb.DPMSemiparametricBN` class and specify our non-parametric nodes using `pb.CDPMType()` instead of standard KDEs[cite: 4, 5].
 
-```
-
-A GPU with OpenCL support is a must for efficient computation.
-
-## 3. Loading Data and packages
-
-### 3.1 Import Required Modules
-
-```python
-
-import numpy as np
-import pandas as pd
-import pybnesian as pb
-
-```
-
-## 3.2 Load a Dataset or simulate data
-
-```python
-
-data = pd.read_csv("datasets/sample_data.csv")
-data = np.random.multivariate_normal([0,0,0,0],  np.array([
-    [0.97782604, 0.85806336, 0.29980987, 0.62695158],
-    [0.85806336, 0.82266624, 0.56313379, 0.46983408],
-    [0.29980987, 0.56313379, 0.74767704, 0.40006906],
-    [0.62695158, 0.46983408, 0.40006906, 0.8120871 ]
-]), 100)
-```
-
-
-## 4. Training an SPBN given the structure
-
-### 4.1 Define a network structure
-For defining the SPBN and its structure, we use the functions provided by the PyBNesian package. Specifically, we initialize the SPBN by specifying the nodes, arcs, and node types. Here’s how you can define it:
-
-```python
-SPBN = pb.SemiparametricBN(['A', 'B', 'C', 'D'],
-                                           arcs = [('A', 'C'), ('B', 'C'), ('C','D')],
-                                           node_types = [('A', pb.LinearGaussianCPDType()), ('B', pb.CKDEType()), ('C', pb.CKDEType()), ('D', pb.LinearGaussianCPDType())])
-```
-
-For more information on available methods and functionalities, please refer to the official PyBNesian [API documentation](https://pybnesian.readthedocs.io/en/latest/api/factors.html)
-### 4.2 Learn the parameters given the structure with the different bandwidth selectors
-```python
-#Usage of current Normal rule for learning parameters
-SPBN.fit(data)
-
-#Usage of the proposed bandwidth selectors:
-#First we initialize them
-UCV = pb.UCV()
-#SCV = pb.SCV()
-#PI = pb.PI()
-
-#Then we use .fit_wbm(data, bandwidth_selector) method for the SPBN
-SPBN.fit_wbm(sample, UCV)
-#SPBN.fit_wbm(sample, SCV)
-#SPBN.fit_wbm(sample, PI)
-
-```
+    # 1. Define nodes, arcs, and node types
+    nodes = ['A', 'B', 'C', 'D']
+    arcs = [('A', 'C'), ('B', 'C'), ('C', 'D')]
+    node_types = [
+        ('A', pb.LinearGaussianCPDType()), 
+        ('B', pb.CDPMType()), 
+        ('C', pb.CDPMType()), 
+        ('D', pb.LinearGaussianCPDType())
+    ]
+    
+    # 2. Initialize the DPM-SPBN
+    dpm_spbn = pb.DPMSemiparametricBN(nodes, arcs=arcs, node_types=node_types)
+    
+    # 3. Map your chosen inference method (e.g., dpcavi_method) to the CDPM nodes
+    dpm_args = {}
+    cdpm_ref = pb.CDPMType()
+    for node_name in ['B', 'C']:
+        dpm_args[(node_name, cdpm_ref)] = pb.Kwargs(inference_method=dpcavi_method)
+    
+    arguments = pb.Arguments(dpm_args)
+    
+    # 4. Fit the parameters
+    dpm_spbn.fit(data, arguments)
 
 ## 5. Running Structure Learning with Hill-Climbing (HC)
-### Define the network
-We define an SPBN for the starting point of the HC algorithm. In this case the initialization is only done with the nodes and node types.
-```python
+The proposed inference methods can also be integrated directly into structure learning procedures like Hill Climbing. The parameter estimation is performed at each iteration of the structural search using your configured method[cite: 4].
 
-SPBN = pb.SemiparametricBN(['A', 'B', 'C', 'D'],
-                            node_types = [('A', pb.LinearGaussianCPDType()), ('B', pb.LinearGaussianCPDType()), ('C', pb.LinearGaussianCPDType()), ('D', pb.LinearGaussianCPDType()), ('E', pb.LinearGaussianCPDType())])
+    # 1. Define an initial empty graph
+    start_graph = pb.DPMSemiparametricBN(nodes, arcs=[], node_types=node_types)
+    
+    # 2. Set up the scoring metric (passing the DPM arguments to the constructor)
+    score = pb.ValidatedLikelihood(data, seed=10, k=5, construction_args=arguments)
+    
+    # 3. Configure the Hill-Climbing search
+    hc = pb.GreedyHillClimbing()
+    operators = pb.OperatorPool([pb.ArcOperatorSet(), pb.ChangeNodeTypeSet()])
+    
+    # 4. Estimate the structure
+    final_dpm_spbn = hc.estimate(
+        operators=operators, 
+        score=score, 
+        start=start_graph, 
+        epsilon=0.01, 
+        patience=5
+    )
+    
+    # 5. Fit the final model's parameters
+    final_dpm_spbn.fit(data, arguments)
 
-```
-### Learning of the structure and parameters
-Following we present the current approach of learning the structure in SPBNs with the normal rule. We will use the ValidatedLikelihood with a seed for reproducibility and a 5-fold cross-validation scheme and a tolerance epsilon of 0.01. 
-```python
-#We first define a SPBN which is goint to be the final learnt network
-SPBN_final = pb.SemiparametricBN(['A', 'B', 'C', 'D'])
-#We define the learning algorithm and the operators for the HC search
-x = pb.GreedyHillClimbing()
-operators=pb.OperatorPool([pb.ArcOperatorSet(),pb.ChangeNodeTypeSet()])
-#Finally estimate the structure given the data
-SPBN_final = x.estimate(operators=operators, score=pb.ValidatedLikelihood(data, seed=10, k=5),
-                                   start=SPBN, epsilon=0.01)
-#We learn the parameters as in Section 4.
-SPBN_final.fit(data)
-```
-Now for using the implemented bandwidth selectors we initialize them and use the .estimate_wbm() for the HC that directly uses the given bandwidth selector. The learning scheme is the same.
+## 6. Standalone DPM Inference
+If you wish to use the Dirichlet Process Mixture model outside of the Bayesian Network structural context for standard density estimation, the package provides a standalone `DPM` implementation[cite: 4, 5].
 
-```python
-#We first define a SPBN which is goint to be the final learnt network
-SPBN_final = pb.SemiparametricBN(['A', 'B', 'C', 'D')
-#We define the learning algorithm and the operators for the HC search
-x = pb.GreedyHillClimbing()
-operators=pb.OperatorPool([pb.ArcOperatorSet(),pb.ChangeNodeTypeSet()])
-bandwidth_selector = pb.UCV()
-#bandwidth_selector = pb.SCV()
-#bandwidth_selector = pb.PI()
-#Finally estimate the structure given the data
-SPBN_final = x.estimate_wbm(operators=operators, score=pb.ValidatedLikelihood(sample, seed=10, k=5),
-                                        start=SPBN, m_bselector=bandwidth_selector, epsilon=0.01)
-#We learn the parameters as in Section 4.
-SPBN_final.fit_wbm(sample, bandwidht_selector)
-```
-Finally, we may combine NR and UCV for computational efficiency upon the resutls shown in [1]:
-```python
-#We first define a SPBN which is goint to be the final learnt network
-SPBN_final = pb.SemiparametricBN(['A', 'B', 'C', 'D')
-#We define the learning algorithm and the operators for the HC search
-x = pb.GreedyHillClimbing()
-operators=pb.OperatorPool([pb.ArcOperatorSet(),pb.ChangeNodeTypeSet()])
-bandwidth_selector = pb.UCV()
-#Finally estimate the structure given the data using NR
-SPBN_final = x.estimate(operators=operators, score=pb.ValidatedLikelihood(sample, seed=10, k=5),
-                                        start=SPBN, epsilon=0.01)
-#We learn the parameters as in Section 4.
-SPBN_final.fit_wbm(sample, bandwidht_selector)
-```
+    # Initialize a standalone DPM for specific variables using any of the three methods
+    # Here we use the Memoized DPCAVI method defined in Section 3
+    standalone_dpm = pb.DPM(['A', 'B'], memoized_method)
+    
+    # Fit the model
+    standalone_dpm.fit(data)
+    
+    # Calculate log-likelihood
+    log_likelihood = standalone_dpm.slogl(data)
 
-## Other implementations
-The proposed bandwidth selectors are also available for parameter learning in Kernel Density Estimators (KDEs), which are already implemented in the PyBNesian package. With this extension, KDEs can now leverage GPU acceleration for bandwidth selection, improving efficiency and scalability.
-```Python
-#Define the KDE with the bandwidth selector and variables
-bandwidth_selector = pb.SCV()
-KDE = pb.KDE(['A', 'B', 'C', 'D'], bandwidth_selector)
-#Learn the bandwidth
-KDE.fit(data)
-
-```
-
-## 8. References  
+## References
 1. Alejandre, V., Bielza, C., & Larrañaga, P. (in submission). Bandwidth selectors on semiparametric Bayesian networks. Information Sciences.
-
-
+2. Blei, D. M., & Jordan, M. I. (2006). Variational inference for Dirichlet process mixtures. *Bayesian Analysis*, 1(1), 121-144[cite: 6].
