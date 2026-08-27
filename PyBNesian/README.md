@@ -2,6 +2,16 @@
 [![Documentation Status](https://readthedocs.org/projects/pybnesian/badge/?version=latest)](https://pybnesian.readthedocs.io/en/latest/?badge=latest)
 ![PyPI](https://img.shields.io/pypi/v/pybnesian?color=blue)
 
+# Modified PyBNesian
+
+This folder contains a modified version of PyBNesian, associated with our upcoming publication on Dirichlet Process Mixtures for Semiparametric Bayesian Networks [Insert Link/Citation Here], as well as our previous work: [Bandwidth Selectors on Semiparametric Bayesian Networks](https://doi.org/10.1016/j.ins.2026.123198). 
+
+In this extended version, we have introduced Dirichlet Process Mixtures (DPMs) for conditional probability distribution (CPD) modelling, alongside our previously integrated state-of-the-art bandwidth selectors (UCV, SCV, and PI) for Conditional Kernel Density Estimators (CKDEs). Both of these additions aim to enhance density estimation and structure learning while preserving all the original functionalities of the PyBNesian package.
+
+Below, we include the `README.md` from the original PyBNesian package, which provides detailed information about its core functionalities.
+
+For detailed information regarding the newly added DPM-based methods and the prior bandwidth selectors, as well as instructions for installing and using this version, please refer to the main repository documentation in the [DPM-SPBN](../).
+
 # PyBNesian
 
 - `PyBNesian` is a Python package that implements Bayesian networks. Currently, it is mainly dedicated to learning Bayesian networks.
