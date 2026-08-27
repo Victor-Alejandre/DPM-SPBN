@@ -1,6 +1,4 @@
-![build](https://img.shields.io/github/workflow/status/davenza/pybnesian/Create%20release)
-[![Documentation Status](https://readthedocs.org/projects/pybnesian/badge/?version=latest)](https://pybnesian.readthedocs.io/en/latest/?badge=latest)
-![PyPI](https://img.shields.io/pypi/v/pybnesian?color=blue)
+
 
 # Modified PyBNesian
 
