@@ -6,29 +6,26 @@ The proposed approach introduces a new conditional probability distribution (CPD
 
 Bayesian networks (BNs) [3], and specifically SPBNs [4], are probabilistic graphical models that efficiently factorize the joint probability distribution of a set of features by leveraging conditional independence between them. This results in reduced computational effort for joint density estimation. A BN consists of a graph that encodes these conditional independence relationships, along with a set of conditional distributions associated with each node (feature), conditioned on its parent nodes in the graph.
 
-The DPM model is a fundamental model within Bayesian nonparametrics. Because posterior inference in DPMs generally does not admit a closed-form solution, approximate inference methods are required. In this work, we implement Coordinate Ascent Variational Inference (CAVI) [5] and Memoized Variational Inference [6], the latter extending the former. These methods are used for inference in DPM-based CPDs for the non-parametric nodes of the proposed SPBNs.
+The DPM model is a fundamental model within Bayesian nonparametrics. Because posterior inference in DPMs generally does not admit a closed-form solution, approximate inference methods are required. In this work, we implement Coordinate Ascent Variational Inference (CAVI) [5] and Memoized Variational Inference [6], the latter extending the former. These methods are used for inference in DPM-based CPDs for the non-parametric nodes of the proposed SPBNs. The experimental results show that the proposed inference methods, combined with the new DPM-based CPD modelling, outperform current state-of-the-art BN approaches for modelling continuous variables [4,7,8,9] in terms of density estimation when the network structure is known.
 
-In addition to parameter learning, these inference methods can be incorporated into structure learning procedures, such as Hill Climbing (HC). The experimental results show that the proposed inference methods, combined with the new DPM-based CPD modelling, outperform current state-of-the-art BN approaches for modelling continuous variables [4,7,8,9] in terms of density estimation when the network structure is known.
+In addition to parameter learning with a fixed structure, these inference methods can be incorporated into structure learning procedures, such as Hill Climbing (HC). The proposed CPD modelling improves the performance of HC for SPBNs compared with current state-of-the-art approaches using normal rule (NR) and UCV as bandwidth selection methods [4]. The improvements are observed in both Structural Hamming Distance (SHD) and density estimation performance.
 
-Furthermore, the proposed CPD modelling improves the performance of HC for SPBNs compared with current state-of-the-art approaches using normal rule (NR) and UCV as bandwidth selection methods [4]. The improvements are observed in both Structural Hamming Distance (SHD) and density estimation performance.
-
-Finally, our results demonstrate the advantages of the BN design itself. In both fixed-structure and structure-learning settings, DPM-SPBN outperforms a pure DPM approach for density estimation, highlighting the benefits of combining DPM-based non-parametric modelling with the structural representation provided by BNs.
+Finally, our results also demonstrate the advantages of the BN design itself. In both fixed-structure and structure-learning settings, DPM-SPBN outperforms a pure DPM approach for density estimation, highlighting the benefits of combining DPM-based non-parametric modelling with the structural representation provided by BNs.
 
 ## Relationship to Previous Work & Attribution
 
 This project builds upon a multi-generational codebase for SPBNs. To ensure accurate academic attribution and license compliance, the lineage of the codebase is structured as follows:
 
 * **Original Foundation (PyBNesian):** The core framework originates from the original PyBNesian package, which provides C++ implemented, GPU-accelerated methods for BNs.
-* **First Extension (Bandwidth Selection):** This repository directly extends [Bandwidth Selection on Semiparametric Bayesian Networks](https://github.com/Victor-Alejandre/BandwidthSelection), which introduced GPU-accelerated bandwidth selectors (UCV, SCV, and PI) into the parameter and structure learning pipeline.
-* **Current Extension (DPM Modelling):** Building on the previous extension, this repository introduces new functionality, inference methods, and experimental components specifically designed for DPM-based modelling in SPBNs.
+* **First Extension (Bandwidth Selection):** This repository directly extends [Bandwidth Selection on Semiparametric Bayesian Networks](https://github.com/Victor-Alejandre/BandwidthSelection), which introduced GPU-accelerated bandwidth selectors (UCV, SCV, and PI) into the parameter and structure learning pipeline for kernel density estimators of SPBN non-parametric components.
+* **Current Extension (DPM Modelling):** Building on the previous extension, this repository introduces new functionality, inference methods, and experimental components specifically designed for DPM-based CPD modelling in SPBNs.
 
 **Licensing**
 A substantial portion of the underlying codebase is derived from PyBNesian and the subsequent Bandwidth Selection repository. Both prior works are licensed under the MIT License. In accordance with redistribution terms, the original PyBNesian copyright notice is preserved in `LICENSES/pybnesian-MIT.txt`. All new modifications, inference methods, and experiments introduced in this repository are copyright © 2026 Victor Alejandre Jimenez and are distributed under the MIT License found in the root directory.
 
 ### Key Features
 - Integration of DPMs for CPD modelling in the non-parametric components of SPBNs.
-- Implementation of CAVI and Memoized Variational Inference for approximate posterior inference, which reduces the required number of CPD mixture components and creates a more interpretable model.
-- Integration of these inference methods into structure learning procedures such as HC.
+- Implementation of CAVI and Memoized Variational Inference for approximate posterior inference for CPD learning, which reduces the required number of CPD mixture components and creates a more interpretable model.
 - Underlying implementation in C++ for performance optimization, following the original PyBNesian package, with CPU and GPU (OpenCL) acceleration to maintain competitive training times.
 
 ## Repository Structure
