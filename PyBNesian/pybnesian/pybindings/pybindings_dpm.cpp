@@ -261,21 +261,21 @@ Implements Coordinate Ascent Variational Inference (CAVI) for Dirichlet Process 
                         [](py::tuple t) { return CAVI::__setstate__(t); }));
 
     // ---------------------------------------------------------------------------------------------
-    // DPCAVI Binding
+    // GPCAVI Binding
     // ---------------------------------------------------------------------------------------------
-    py::class_<dpm::DPCAVI, InferenceMethod, std::shared_ptr<dpm::DPCAVI>>(root, "DPCAVI", R"doc(
-Dirichlet Process Coordinate Ascent Variational Inference (DPCAVI) method with a Gamma prior on the scaling parameter.
+    py::class_<dpm::GPCAVI, InferenceMethod, std::shared_ptr<dpm::GPCAVI>>(root, "GPCAVI", R"doc(
+Dirichlet Process Coordinate Ascent Variational Inference (GPCAVI) method with a Gamma prior on the scaling parameter.
 )doc")
         .def(py::init([](int n_components, double tol, double reg_covar, int max_iter, int n_init, 
                          std::optional<double> s1_prior, std::optional<double> s2_prior, 
                          std::optional<double> mean_precision_prior, std::optional<Eigen::VectorXd> mean_prior, 
                          std::optional<double> degrees_of_freedom_prior, std::optional<Eigen::MatrixXd> covariance_prior, 
                          int random_state) {
-            return std::make_shared<dpm::DPCAVI>(
+            return std::make_shared<dpm::GPCAVI>(
                 n_components, tol, reg_covar, max_iter, n_init,
                 s1_prior, s2_prior, mean_precision_prior, mean_prior,
                 degrees_of_freedom_prior, covariance_prior, random_state
-                // <--- NO nullptr here! DPCAVI expects exactly 12 arguments.
+                // <--- NO nullptr here! GPCAVI expects exactly 12 arguments.
             );
         }),
              py::arg("n_components") = 10,
@@ -290,8 +290,8 @@ Dirichlet Process Coordinate Ascent Variational Inference (DPCAVI) method with a
              py::arg("degrees_of_freedom_prior") = std::nullopt,
              py::arg("covariance_prior") = std::nullopt,
              py::arg("random_state") = 0)
-        .def(py::pickle([](const dpm::DPCAVI& self) { return self.__getstate__(); },
-                        [](py::tuple& t) { return dpm::DPCAVI::__setstate__(t); }));
+        .def(py::pickle([](const dpm::GPCAVI& self) { return self.__getstate__(); },
+                        [](py::tuple& t) { return dpm::GPCAVI::__setstate__(t); }));
 
     // ---------------------------------------------------------------------------------------------
     // MemoizedCAVI Binding (Dirichlet)
@@ -330,9 +330,9 @@ Memoized Variational Inference for DPMM (Dirichlet Prior).
                         [](py::tuple t) { return dpm::MemoizedCAVI::__setstate__(t); }));
 
     // ---------------------------------------------------------------------------------------------
-    // MemoizedDPCAVI Binding (Alpha/Gamma stick-breaking)
+    // MemoizedGPCAVI Binding (Alpha/Gamma stick-breaking)
     // ---------------------------------------------------------------------------------------------
-    py::class_<dpm::MemoizedDPCAVI, InferenceMethod, std::shared_ptr<dpm::MemoizedDPCAVI>>(root, "MemoizedDPCAVI", R"doc(
+    py::class_<dpm::MemoizedGPCAVI, InferenceMethod, std::shared_ptr<dpm::MemoizedGPCAVI>>(root, "MemoizedGPCAVI", R"doc(
 Memoized Variational Inference for DPMM with Gamma prior on Alpha.
 )doc")
         .def(py::init([](int n_components, int batch_size, double tol, double reg_covar, int max_iter, int n_init, 
@@ -341,7 +341,7 @@ Memoized Variational Inference for DPMM with Gamma prior on Alpha.
                          std::optional<double> mean_precision_prior, std::optional<Eigen::VectorXd> mean_prior, 
                          std::optional<double> degrees_of_freedom_prior, std::optional<Eigen::MatrixXd> covariance_prior, 
                          int random_state) {
-            return std::make_shared<dpm::MemoizedDPCAVI>(
+            return std::make_shared<dpm::MemoizedGPCAVI>(
                 n_components, batch_size, tol, reg_covar, max_iter, n_init,
                 birth_freq, birth_max_iter, // <--- NOW PROPERLY PASSED TO C++
                 s1_prior, s2_prior, mean_precision_prior, mean_prior,
@@ -364,7 +364,7 @@ Memoized Variational Inference for DPMM with Gamma prior on Alpha.
              py::arg("degrees_of_freedom_prior") = std::nullopt,
              py::arg("covariance_prior") = std::nullopt,
              py::arg("random_state") = 0)
-        .def(py::pickle([](const dpm::MemoizedDPCAVI& self) { return self.__getstate__(); },
-                        [](py::tuple t) { return dpm::MemoizedDPCAVI::__setstate__(t); }));                        
+        .def(py::pickle([](const dpm::MemoizedGPCAVI& self) { return self.__getstate__(); },
+                        [](py::tuple t) { return dpm::MemoizedGPCAVI::__setstate__(t); }));                        
 
 }

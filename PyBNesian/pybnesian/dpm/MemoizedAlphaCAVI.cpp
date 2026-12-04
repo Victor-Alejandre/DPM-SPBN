@@ -25,7 +25,7 @@ const double MIN_N_K = 1e-9;
 // Constructor
 // ============================================================================
 
-MemoizedDPCAVI::MemoizedDPCAVI(
+MemoizedGPCAVI::MemoizedGPCAVI(
     int n_components, int batch_size, double tol, double reg_covar, int max_iter, int n_init,
     int birth_freq, int birth_max_iter,
     std::optional<double> s1_prior, std::optional<double> s2_prior,
@@ -62,7 +62,7 @@ MemoizedDPCAVI::MemoizedDPCAVI(
 
 // Fisher-Yates backward shuffle — identical to GCC's direction.
 // Consumes exactly (n-1) draws from m_rng for a vector of size n.
-void MemoizedDPCAVI::_portable_shuffle(std::vector<int>& v) {
+void MemoizedGPCAVI::_portable_shuffle(std::vector<int>& v) {
     for (int i = static_cast<int>(v.size()) - 1; i > 0; --i) {
         std::uniform_int_distribution<int> d(0, i);
         std::swap(v[i], v[d(m_rng)]);
@@ -71,7 +71,7 @@ void MemoizedDPCAVI::_portable_shuffle(std::vector<int>& v) {
 
 // Linear cumulative-sum discrete sampler.
 // Consumes exactly 1 draw from m_rng regardless of the number of categories.
-int MemoizedDPCAVI::_portable_discrete(const double* weights, int n) {
+int MemoizedGPCAVI::_portable_discrete(const double* weights, int n) {
     double total = 0.0;
     for (int i = 0; i < n; ++i) total += weights[i];
     std::uniform_real_distribution<double> u(0.0, total);
@@ -88,7 +88,7 @@ int MemoizedDPCAVI::_portable_discrete(const double* weights, int n) {
 // infer
 // ============================================================================
 
-void MemoizedDPCAVI::infer(const DataFrame& df, const std::vector<std::string>& variables) {
+void MemoizedGPCAVI::infer(const DataFrame& df, const std::vector<std::string>& variables) {
     m_variables = variables;
     auto dataset = df.to_eigen<false, arrow::DoubleType>(m_variables);
     m_X_cached = *dataset;
@@ -372,7 +372,7 @@ void MemoizedDPCAVI::infer(const DataFrame& df, const std::vector<std::string>& 
 // _propose_birth
 // ============================================================================
 
-void MemoizedDPCAVI::_propose_birth() {
+void MemoizedGPCAVI::_propose_birth() {
     // Select target component proportional to its soft count.
     // _portable_discrete consumes exactly 1 draw from m_rng.
     int target_k = _portable_discrete(m_global_N.data(), m_n_components);
@@ -631,7 +631,7 @@ void MemoizedDPCAVI::_propose_birth() {
 // _greedy_merge
 // ============================================================================
 
-void MemoizedDPCAVI::_greedy_merge() {
+void MemoizedGPCAVI::_greedy_merge() {
     bool merged_any = true;
     std::vector<bool> used(m_n_components, false);
     int D = m_X_cached.cols();
@@ -831,7 +831,7 @@ void MemoizedDPCAVI::_greedy_merge() {
 // _update_global_parameters
 // ============================================================================
 
-void MemoizedDPCAVI::_update_global_parameters() {
+void MemoizedGPCAVI::_update_global_parameters() {
     int D = m_global_X.cols();
 
     // Alpha-specific: gamma parameters depend on expected_alpha = w1/w2.
@@ -879,7 +879,7 @@ void MemoizedDPCAVI::_update_global_parameters() {
 // _update_precisions_cholesky
 // ============================================================================
 
-void MemoizedDPCAVI::_update_precisions_cholesky() {
+void MemoizedGPCAVI::_update_precisions_cholesky() {
     m_precisions_cholesky.resize(m_n_components);
     int D = m_global_X.cols();
     Eigen::MatrixXd I = Eigen::MatrixXd::Identity(D, D); 
@@ -911,7 +911,7 @@ void MemoizedDPCAVI::_update_precisions_cholesky() {
 // _compute_elbo_from_stats
 // ============================================================================
 
-double MemoizedDPCAVI::_compute_elbo_from_stats(
+double MemoizedGPCAVI::_compute_elbo_from_stats(
         const Eigen::VectorXd& N_k, const Eigen::MatrixXd& X_k, 
         const std::vector<Eigen::MatrixXd>& XX_k, double sum_r_log_r, int K) {
     double elbo = sum_r_log_r;
@@ -1009,7 +1009,7 @@ double MemoizedDPCAVI::_compute_elbo_from_stats(
 // _initialize_parameters
 // ============================================================================
 
-void MemoizedDPCAVI::_initialize_parameters(const MatrixRowMajor& X) {
+void MemoizedGPCAVI::_initialize_parameters(const MatrixRowMajor& X) {
     int init_size = std::min<int>(
         static_cast<int>(X.rows()),
         std::max<int>(m_batch_size, 20000));
@@ -1048,7 +1048,7 @@ void MemoizedDPCAVI::_initialize_parameters(const MatrixRowMajor& X) {
 // Serialisation
 // ============================================================================
 
-pybind11::tuple MemoizedDPCAVI::__getstate__() const {
+pybind11::tuple MemoizedGPCAVI::__getstate__() const {
     return pybind11::make_tuple(
         m_n_components, m_batch_size, m_tol, m_reg_covar, m_max_iter, m_n_init, 
         m_random_state, m_birth_freq, m_birth_max_iter,                          // 0-8
@@ -1063,10 +1063,10 @@ pybind11::tuple MemoizedDPCAVI::__getstate__() const {
     );
 }
 
-MemoizedDPCAVI MemoizedDPCAVI::__setstate__(pybind11::tuple t) {
-    if (t.size() != 34) throw std::runtime_error("Invalid state for MemoizedDPCAVI!");
+MemoizedGPCAVI MemoizedGPCAVI::__setstate__(pybind11::tuple t) {
+    if (t.size() != 34) throw std::runtime_error("Invalid state for MemoizedGPCAVI!");
     
-    MemoizedDPCAVI cavi(
+    MemoizedGPCAVI cavi(
         t[0].cast<int>(),    // n_components
         t[1].cast<int>(),    // batch_size
         t[2].cast<double>(), // tol

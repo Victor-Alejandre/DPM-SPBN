@@ -29,7 +29,7 @@ We compare two main approaches for modeling the nonparametric continuous nodes:
 2. Dirichlet Process Mixture (DPM) approaches: 
    These maintain the conditional network structure but substitute the nonparametric 
    CPD learners with mixture models, inferred via Coordinate Ascent Variational 
-   Inference (CAVI) and Dirichlet Prior CAVI (DPCAVI).
+   Inference (CAVI) and Dirichlet Prior CAVI (GPCAVI).
 
 Handling Large Datasets:
 ------------------------
@@ -74,7 +74,7 @@ GRID_N_COMPONENTS = [20] # Initial components allocated to Dirichlet Process Mix
 TYPE_MODES = ['Gaussian', 'NonParametric'] 
 
 # Core SPBN methods evaluated. 
-METHODS = ['NR', 'UCV', 'SPBN_CAVI', 'SPBN_DPCAVI']
+METHODS = ['NR', 'UCV', 'SPBN_CAVI', 'SPBN_GPCAVI']
 
 
 # ==============================================================================
@@ -316,7 +316,7 @@ if __name__ == '__main__':
                                         score_obj = pb.ValidatedLikelihood(X_train, seed=10, k=k_cv)
                                         args_obj = None
                                         
-                                    elif method in ['SPBN_CAVI', 'SPBN_DPCAVI']:
+                                    elif method in ['SPBN_CAVI', 'SPBN_GPCAVI']:
                                         dpm_args = {}
                                         cdpm_ref = pb.CDPMType()
 
@@ -326,7 +326,7 @@ if __name__ == '__main__':
                                             if method == 'SPBN_CAVI':
                                                 dpm_args[dict_key] = pb.Kwargs(inference_method=pb.CAVI(n_components=n_comp))
                                             else:
-                                                dpm_args[dict_key] = pb.Kwargs(inference_method=pb.DPCAVI(n_components=n_comp))
+                                                dpm_args[dict_key] = pb.Kwargs(inference_method=pb.GPCAVI(n_components=n_comp))
 
                                         args_obj = pb.Arguments(dpm_args) if dpm_args else pb.Arguments()
                                         score_obj = pb.ValidatedLikelihood(X_train, seed=10, k=k_cv, construction_args=args_obj)
@@ -382,7 +382,7 @@ if __name__ == '__main__':
                                             )
                                             est_model.fit_wbm(X_train, ucv_selector)
                                         
-                                    elif method in ['SPBN_CAVI', 'SPBN_DPCAVI']:
+                                    elif method in ['SPBN_CAVI', 'SPBN_GPCAVI']:
                                         # DPM variants pass their constructed inference arguments to the base search and fit methods.
                                         est_model = hc.estimate(
                                             operators=operators, score=score_obj,

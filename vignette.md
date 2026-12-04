@@ -5,8 +5,8 @@ This vignette provides a guide on how to use Dirichlet Process Mixtures (DPMs) f
 
 Because posterior inference in DPMs generally does not admit a closed-form solution, approximate inference methods are required. This package implements three deterministic Variational Inference approaches to solve this:
 * **CAVI (Coordinate Ascent Variational Inference) [2]:** A standard mean-field variational algorithm that converts the inference problem into an optimization problem. Drawback of this approximation method is the need to set a maximum fixed number of components K.
-* **DPCAVI:** An extension of CAVI that places a Gamma prior on the Dirichlet Process (DP) scaling parameter α, allowing the model to automatically learn the parameter that controls the creation of new mixture components.
-* **MemoizedDPCAVI [3]:** A batch-processing variation of DPCAVI designed for large-scale datasets, converging faster by utilizing an automatic heuristic to establish the maximum number of components.
+* **GPCAVI:** An extension of CAVI that places a Gamma prior on the Dirichlet Process (DP) scaling parameter α, allowing the model to automatically learn the parameter that controls the creation of new mixture components.
+* **MemoizedGPCAVI [3]:** A batch-processing variation of GPCAVI designed for large-scale datasets, converging faster by utilizing an automatic heuristic to establish the maximum number of components.
 
 ## 2. Installation
 We recommend using a virtual environment for running and utilizing this extension of PyBNesian. For installation instructions, please refer to the Installation Guide. Additionally, ensure all dependencies are installed:
@@ -46,7 +46,7 @@ Here we simulate a continuous multivariate dataset to demonstrate the density es
 To use the DPMs, you must initialize one of the three inference methods. Below is a detailed breakdown of the parameters available to configure these methods.
 
 ### Shared Base Parameters
-All three methods (`CAVI`, `DPCAVI`, `MemoizedDPCAVI`) share the following core parameters:
+All three methods (`CAVI`, `GPCAVI`, `MemoizedGPCAVI`) share the following core parameters:
 * `n_components` (int, default=10): The maximum number of mixture components to consider.
 * `tol` (float, default=0.001/1e-4): The convergence threshold. Inference stops when the lower bound average gain is below this threshold.
 * `reg_covar` (float, default=1e-6): Non-negative regularization added to the diagonal of covariance matrices to ensure they remain positive definite.
@@ -63,9 +63,9 @@ All three methods (`CAVI`, `DPCAVI`, `MemoizedDPCAVI`) share the following core 
 ### Method-Specific Parameters
 * **CAVI:** 
   * `weight_concentration_prior`: Acts as the fixed scaling parameter $\alpha$ of the Dirichlet Process. In the stick-breaking construction, $\alpha$ controls the dispersion of the weights. A higher $\alpha$ encourages the model to break smaller "sticks," resulting in more active mixture components. A lower $\alpha$ concentrates the probability mass on fewer components.
-* **DPCAVI:** 
-  * `s1_prior` (shape) and `s2_prior` (inverse scale/rate): Instead of assuming a fixed $\alpha$, DPCAVI places a Gamma prior on the scaling parameter itself, such that $\alpha \sim \text{Gamma}(s_1, s_2)$. This fully Bayesian treatment allows the model to automatically infer the optimal rate of component creation directly from the complexity of the data.
-* **MemoizedDPCAVI:** Adds batch-processing and heuristic component creation parameters:
+* **GPCAVI:** 
+  * `s1_prior` (shape) and `s2_prior` (inverse scale/rate): Instead of assuming a fixed $\alpha$, GPCAVI places a Gamma prior on the scaling parameter itself, such that $\alpha \sim \text{Gamma}(s_1, s_2)$. This fully Bayesian treatment allows the model to automatically infer the optimal rate of component creation directly from the complexity of the data.
+* **MemoizedGPCAVI:** Adds batch-processing and heuristic component creation parameters:
   * `batch_size` (int, default=0): The number of samples to process in a single batch.
   * `birth_freq` (int, default=1): How often (in iterations) the algorithm attempts to create new components.
   * `birth_max_iter` (int, default=15): The maximum number of iterations allowed for the birth phase to converge.
@@ -75,11 +75,11 @@ All three methods (`CAVI`, `DPCAVI`, `MemoizedDPCAVI`) share the following core 
     # 1. Standard CAVI
     cavi_method = pb.CAVI(n_components=20, max_iter=1000, tol=0.001)
 
-    # 2. DPCAVI (CAVI with a DP prior on alpha)
-    dpcavi_method = pb.DPCAVI(n_components=20, max_iter=100)
+    # 2. GPCAVI (CAVI with a DP prior on alpha)
+    gpcavi_method = pb.GPCAVI(n_components=20, max_iter=100)
 
-    # 3. Memoized DPCAVI
-    memoized_method = pb.MemoizedDPCAVI(
+    # 3. Memoized GPCAVI
+    memoized_method = pb.MemoizedGPCAVI(
         n_components=20,
         batch_size=1000, 
         birth_freq=5, 
@@ -103,11 +103,11 @@ To learn the parameters of a network with a known structure, we define a `DPMSem
     # 2. Initialize the DPM-SPBN
     dpm_spbn = pb.DPMSemiparametricBN(nodes, arcs=arcs, node_types=node_types)
 
-    # 3. Map your chosen inference method (e.g., dpcavi_method) to the CDPM nodes
+    # 3. Map your chosen inference method (e.g., gpcavi_method) to the CDPM nodes
     dpm_args = {}
     cdpm_ref = pb.CDPMType()
     for node_name in ['B', 'C']:
-        dpm_args[(node_name, cdpm_ref)] = pb.Kwargs(inference_method=dpcavi_method)
+        dpm_args[(node_name, cdpm_ref)] = pb.Kwargs(inference_method=gpcavi_method)
 
     # 4. Wrap arguments and fit the network parameters to the data
     arguments = pb.Arguments(dpm_args)
@@ -143,7 +143,7 @@ The proposed variational inference methods can be integrated directly into struc
 If you wish to use the Dirichlet Process Mixture model outside of the Bayesian Network structural context for standard density estimation, the package provides a standalone `DPM` implementation[cite: 4, 5, 7].
 
     # Initialize a standalone DPM for specific variables
-    # Here we apply the Memoized DPCAVI method defined in Section 4.1
+    # Here we apply the Memoized GPCAVI method defined in Section 4.1
     standalone_dpm = pb.DPM(['A', 'B'], memoized_method)
 
     # Fit the DPM model to the data

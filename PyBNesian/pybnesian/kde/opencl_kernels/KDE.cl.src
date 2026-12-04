@@ -980,7 +980,7 @@ __kernel void logl_multivariate_fused_local_@dt@(
     __global const @dt@ *restrict test_vec,       // [D * num_test], Column-Major
     __private uint test_offset,                   // Start index of test chunk
     __private uint num_test,                      // Test buffer Stride (Physical rows)
-    __constant @dt@ *cholesky,                    // [num_components * D * D], Column-Major
+    __global const @dt@ *restrict cholesky,       // [num_components * D * D], Column-Major
     __global const @dt@ *restrict lognorm,        // [num_components]
     __global const @dt@ *restrict degrees_of_freedom, // [num_components] (Required for T-dist)
     __global @dt@ *restrict result,               // [chunk_size * num_components], Column-Major

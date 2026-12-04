@@ -24,9 +24,9 @@ The primary focus is on Semiparametric Bayesian Networks (SPBNs). We compare:
    Cross-Validation (UCV).
 2. A novel architecture that maintains the SPBN structure but substitutes the CPD 
    learners for nonparametric nodes with Dirichlet Process Mixtures (DPMs), utilizing 
-   Variational Inference (CAVI) and Dirichlet prior CAVI (DPCAVI).
+   Variational Inference (CAVI) and Dirichlet prior CAVI (GPCAVI).
 
-We also include standalone DPM models (DPM_CAVI, DPM_DPCAVI). These models do not 
+We also include standalone DPM models (DPM_CAVI, DPM_GPCAVI). These models do not 
 perform structure learning; they simply model the entire joint distribution of the 
 variables as a single flat mixture. They are included as baselines to demonstrate 
 that embedding DPMs inside the conditional structure of a Bayesian Network yields 
@@ -106,7 +106,7 @@ GRID_N_COMPONENTS = [20]
 BASE_TYPE_MODES = ['Gaussian', 'NonParametric']
 
 # The core methods being evaluated.
-METHODS = ['NR', 'UCV', 'SPBN_CAVI', 'SPBN_DPCAVI', 'DPM_CAVI', 'DPM_DPCAVI']
+METHODS = ['NR', 'UCV', 'SPBN_CAVI', 'SPBN_GPCAVI', 'DPM_CAVI', 'DPM_GPCAVI']
 
 # Output setup
 output_dir = 'resultados_structure_learning'
@@ -281,7 +281,7 @@ for structure_size in STRUCTURE_SIZES:
                         method_cat = 'Standard'
                         
                     else: 
-                        # DPM-based SPBNs (SPBN_CAVI, SPBN_DPCAVI) require searching over ALL grids:
+                        # DPM-based SPBNs (SPBN_CAVI, SPBN_GPCAVI) require searching over ALL grids:
                         # Structural parameters (folds, patience, starting types) AND mixture components.
                         type_modes_to_run = BASE_TYPE_MODES
                         k_folds_to_run = GRID_K_FOLD
@@ -315,7 +315,7 @@ for structure_size in STRUCTURE_SIZES:
                                             if method == 'DPM_CAVI':
                                                 est_model = pb.DPM(nodes, pb.CAVI(n_components=n_comp))
                                             else:
-                                                est_model = pb.DPM(nodes, pb.DPCAVI(n_components=n_comp))
+                                                est_model = pb.DPM(nodes, pb.GPCAVI(n_components=n_comp))
                                                 
                                             # Fit the flat mixture directly to the training data.
                                             est_model.fit(train_df)
@@ -334,18 +334,18 @@ for structure_size in STRUCTURE_SIZES:
                                                 score_obj = pb.ValidatedLikelihood(train_df, seed=10, k=k_cv)
                                                 args_obj = None 
                                                 
-                                            elif method in ['SPBN_CAVI', 'SPBN_DPCAVI']:
+                                            elif method in ['SPBN_CAVI', 'SPBN_GPCAVI']:
                                                 dpm_args = {}
                                                 cdpm_ref = pb.CDPMType() 
                                                 
-                                                # Bind specific Variational Inference methods (CAVI/DPCAVI) 
+                                                # Bind specific Variational Inference methods (CAVI/GPCAVI) 
                                                 # to all nonparametric nodes in the network.
                                                 for node_name in nodes:
                                                     dict_key = (node_name, cdpm_ref) 
                                                     if method == 'SPBN_CAVI':
                                                         dpm_args[dict_key] = pb.Kwargs(inference_method=pb.CAVI(n_components=n_comp))
                                                     else:
-                                                        dpm_args[dict_key] = pb.Kwargs(inference_method=pb.DPCAVI(n_components=n_comp))
+                                                        dpm_args[dict_key] = pb.Kwargs(inference_method=pb.GPCAVI(n_components=n_comp))
                                                 
                                                 args_obj = pb.Arguments(dpm_args) if dpm_args else pb.Arguments()
                                                 

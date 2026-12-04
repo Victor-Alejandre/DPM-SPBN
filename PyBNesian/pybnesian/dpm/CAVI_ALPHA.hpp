@@ -1,5 +1,5 @@
-#ifndef PYBNESIAN_DPM_DPCAVI_HPP
-#define PYBNESIAN_DPM_DPCAVI_HPP
+#ifndef PYBNESIAN_DPM_GPCAVI_HPP
+#define PYBNESIAN_DPM_GPCAVI_HPP
 
 #include <dataset/dataset.hpp>
 #include <dpm/InferenceMethod.hpp>
@@ -17,9 +17,9 @@ using dataset::DataFrame;
 
 namespace dpm {
 
-class DPCAVI : public InferenceMethod {
+class GPCAVI : public InferenceMethod {
 public:
-    DPCAVI(
+    GPCAVI(
         int n_components = 10,
         double tol = 0.001,
         double reg_covar = 1e-6,
@@ -35,17 +35,17 @@ public:
         std::shared_ptr<arrow::DataType> training_type = nullptr
     );
 
-    ~DPCAVI() override = default;
+    ~GPCAVI() override = default;
     
     void init_param(int random_state, const DataFrame& df);
     void infer(const DataFrame& df, const std::vector<std::string>& variables) override;
 
-    std::string ToString() const override { return "DPCAVI"; }
+    std::string ToString() const override { return "GPCAVI"; }
     pybind11::tuple __getstate__() const override { return pybind11::make_tuple(); }
-    static std::shared_ptr<DPCAVI> __setstate__(pybind11::tuple&) { return std::make_shared<DPCAVI>(); }
+    static std::shared_ptr<GPCAVI> __setstate__(pybind11::tuple&) { return std::make_shared<GPCAVI>(); }
 
     std::shared_ptr<InferenceMethod> clone() const override {
-        return std::make_shared<DPCAVI>(
+        return std::make_shared<GPCAVI>(
             m_n_components, m_tol, m_reg_covar, m_max_iter, m_n_init,
             m_s1_user, m_s2_user, m_mean_precision_prior_user,
             m_mean_prior_user, m_degrees_of_freedom_prior_user,
@@ -134,4 +134,4 @@ private:
 
 }  // namespace dpm
 
-#endif  // PYBNESIAN_DPM_DPCAVI_HPP
+#endif  // PYBNESIAN_DPM_GPCAVI_HPP

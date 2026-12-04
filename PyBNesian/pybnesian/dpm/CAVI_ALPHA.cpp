@@ -33,7 +33,7 @@ static double _compute_log_det_cholesky(const Eigen::MatrixXd& matrix_chol) {
     return matrix_chol.diagonal().array().log().sum();
 }
 
-DPCAVI::DPCAVI(
+GPCAVI::GPCAVI(
     int n_components, double tol, double reg_covar, int max_iter, int n_init,
     std::optional<double> s1_prior,
     std::optional<double> s2_prior,
@@ -55,7 +55,7 @@ DPCAVI::DPCAVI(
     m_best_lower_bound = -std::numeric_limits<double>::infinity();
 }
 
-void DPCAVI::init_param(int random_state, const DataFrame& df) {
+void GPCAVI::init_param(int random_state, const DataFrame& df) {
      switch (m_training_type->id()) {
         case Type::DOUBLE: {
              using MatrixDouble = Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
@@ -74,13 +74,13 @@ void DPCAVI::init_param(int random_state, const DataFrame& df) {
     }
 }
 
-void DPCAVI::infer(const DataFrame& df, const std::vector<std::string>& variables) {
+void GPCAVI::infer(const DataFrame& df, const std::vector<std::string>& variables) {
     m_training_type = df.same_type(variables);
     m_variables = variables;
     _infer(df);
 }
 
-void DPCAVI::_init_param(int random_state, const MatrixRowMajor& X) {
+void GPCAVI::_init_param(int random_state, const MatrixRowMajor& X) {
     int n_samples = static_cast<int>(X.rows());
     int n_features = static_cast<int>(X.cols());
 
@@ -153,7 +153,7 @@ void DPCAVI::_init_param(int random_state, const MatrixRowMajor& X) {
     _estimate_precisions();
 }
 
-void DPCAVI::_estimate_gaussian_parameters(const MatrixRowMajor& X, const MatrixRowMajor& resp, double reg_covar) {
+void GPCAVI::_estimate_gaussian_parameters(const MatrixRowMajor& X, const MatrixRowMajor& resp, double reg_covar) {
     m_gp_buffer.nk = resp.colwise().sum(); 
     m_gp_buffer.nk.array() += EPSILON;
 
@@ -176,7 +176,7 @@ void DPCAVI::_estimate_gaussian_parameters(const MatrixRowMajor& X, const Matrix
     }
 }
 
-void DPCAVI::_estimate_weights() {
+void GPCAVI::_estimate_weights() {
     double eq_alpha = m_w1 / m_w2;
     
     // O(K) First pass gamma estimation using reverse cumulative sum
@@ -203,14 +203,14 @@ void DPCAVI::_estimate_weights() {
     }
 }
 
-void DPCAVI::_estimate_means() {
+void GPCAVI::_estimate_means() {
     m_mean_precision = m_gp_buffer.nk.array() + m_mean_precision_prior_;
     Eigen::MatrixXd num = (m_mean_prior_ * m_mean_precision_prior_).transpose().replicate(m_n_components, 1);
     num.array() += m_gp_buffer.means.array().colwise() * m_gp_buffer.nk.array();
     m_means_param = num.array().colwise() / m_mean_precision.array();
 }
 
-void DPCAVI::_estimate_precisions() {
+void GPCAVI::_estimate_precisions() {
     m_degrees_of_freedom_param = m_gp_buffer.nk.array() + m_degrees_of_freedom_prior_;
     int n_features = (int)m_means_param.cols();
     Eigen::MatrixXd I = Eigen::MatrixXd::Identity(n_features, n_features);
@@ -249,7 +249,7 @@ void DPCAVI::_estimate_precisions() {
     }
 }
 
-void DPCAVI::_estimate_log_prob(const MatrixRowMajor& X) {
+void GPCAVI::_estimate_log_prob(const MatrixRowMajor& X) {
     int n_samples = (int)X.rows();
     int n_features = (int)X.cols();
     
@@ -287,7 +287,7 @@ void DPCAVI::_estimate_log_prob(const MatrixRowMajor& X) {
     }
 }
 
-Eigen::VectorXd DPCAVI::_estimate_log_weights() {
+Eigen::VectorXd GPCAVI::_estimate_log_weights() {
     Eigen::VectorXd log_weights(m_n_components);
     double sum_e_log_1_v = 0.0;
     
@@ -306,7 +306,7 @@ Eigen::VectorXd DPCAVI::_estimate_log_weights() {
     return log_weights;
 }
 
-double DPCAVI::_compute_lower_bound(const MatrixRowMajor& log_resp, const Eigen::VectorXd& log_prob_norm) {
+double GPCAVI::_compute_lower_bound(const MatrixRowMajor& log_resp, const Eigen::VectorXd& log_prob_norm) {
     int n_features = (int)m_means_param.cols();
     
     Eigen::VectorXd log_det_prec_chol(m_n_components);
@@ -354,7 +354,7 @@ double DPCAVI::_compute_lower_bound(const MatrixRowMajor& log_resp, const Eigen:
     return entropy_term - log_wishart + log_stick_bound - mean_prec_term;
 }
 
-void DPCAVI::_infer(const DataFrame& df) {
+void GPCAVI::_infer(const DataFrame& df) {
     if (!m_data_cached) {
         switch (m_training_type->id()) {
             case Type::DOUBLE: {

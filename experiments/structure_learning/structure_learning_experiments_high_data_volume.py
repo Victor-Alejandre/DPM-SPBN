@@ -28,7 +28,7 @@ models are tuned to find the best configuration, rather than relying on a single
 predefined setup.
 
 We compare Semiparametric Bayesian Networks (SPBNs) using classical KDE bandwidths 
-(NR, NR_UCV) against SPBNs utilizing Dirichlet Process Mixtures (CAVI, DPCAVI). We 
+(NR, NR_UCV) against SPBNs utilizing Dirichlet Process Mixtures (CAVI, GPCAVI). We 
 also include standalone unstructured DPMs as baselines to demonstrate the value of 
 embedding these mixtures within a conditional network structure.
 """
@@ -98,7 +98,7 @@ GRID_N_COMPONENTS = [10, 20]
 BASE_TYPE_MODES = ['Gaussian', 'NonParametric']
 
 # Evaluated methods. NR_UCV replaces standard UCV for structural search scalability.
-METHODS = ['SPBN_CAVI', 'SPBN_DPCAVI', 'DPM_CAVI', 'DPM_DPCAVI', 'NR', 'NR_UCV']
+METHODS = ['SPBN_CAVI', 'SPBN_GPCAVI', 'DPM_CAVI', 'DPM_GPCAVI', 'NR', 'NR_UCV']
 
 # Output setup
 output_dir = 'resultados_structure_learning'
@@ -259,7 +259,7 @@ for structure_size in STRUCTURE_SIZES:
                                             if method == 'DPM_CAVI':
                                                 est_model = pb.DPM(nodes, pb.CAVI(n_components=n_comp))
                                             else:
-                                                est_model = pb.DPM(nodes, pb.DPCAVI(n_components=n_comp))
+                                                est_model = pb.DPM(nodes, pb.GPCAVI(n_components=n_comp))
                                                 
                                             est_model.fit(train_df)
                                             total_time = time.time() - t_start
@@ -278,7 +278,7 @@ for structure_size in STRUCTURE_SIZES:
                                                 score_obj = pb.ValidatedLikelihood(train_df, seed=10, k=k_cv)
                                                 args_obj = None 
                                                 
-                                            elif method in ['SPBN_CAVI', 'SPBN_DPCAVI']:
+                                            elif method in ['SPBN_CAVI', 'SPBN_GPCAVI']:
                                                 dpm_args = {}
                                                 cdpm_ref = pb.CDPMType() 
                                                 
@@ -287,7 +287,7 @@ for structure_size in STRUCTURE_SIZES:
                                                     if method == 'SPBN_CAVI':
                                                         dpm_args[dict_key] = pb.Kwargs(inference_method=pb.CAVI(n_components=n_comp))
                                                     else:
-                                                        dpm_args[dict_key] = pb.Kwargs(inference_method=pb.DPCAVI(n_components=n_comp))
+                                                        dpm_args[dict_key] = pb.Kwargs(inference_method=pb.GPCAVI(n_components=n_comp))
                                                 
                                                 args_obj = pb.Arguments(dpm_args) if dpm_args else pb.Arguments()
                                                 score_obj = pb.ValidatedLikelihood(train_df, seed=10, k=k_cv, construction_args=args_obj)
@@ -322,7 +322,7 @@ for structure_size in STRUCTURE_SIZES:
                                                     val_slogl = float(est_model.slogl(val_df))
                                                     
                                             else:
-                                                # Parameter fitting for DPM-based variants (CAVI / DPCAVI)
+                                                # Parameter fitting for DPM-based variants (CAVI / GPCAVI)
                                                 est_model.fit(train_df, args_obj)
                                                 val_slogl = float(est_model.slogl(val_df))
                                                     

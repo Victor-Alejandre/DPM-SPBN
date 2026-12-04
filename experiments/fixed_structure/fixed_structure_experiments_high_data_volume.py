@@ -219,15 +219,15 @@ for structure_size in structure_sizes:
                 time_ucv_train = time.time() - t0
 
                 # -----------------------------------------------------------
-                # FITTING: PyBNesian DPM Structured (CAVI & DPCAVI)
+                # FITTING: PyBNesian DPM Structured (CAVI & GPCAVI)
                 # -----------------------------------------------------------
                 spbn_cavi = base_spbn_dpm.clone()
                 cavi_args = {n: pb.Kwargs(inference_method=pb.CAVI(n_components=n_components_val)) for n, c in node_types if isinstance(c, pb.CKDEType)}
                 t0 = time.time(); spbn_cavi.fit(training_sample, pb.Arguments(cavi_args)); time_spbn_cavi_train = time.time() - t0
 
-                spbn_dpcavi = base_spbn_dpm.clone()
-                dpcavi_args = {n: pb.Kwargs(inference_method=pb.DPCAVI(n_components=n_components_val)) for n, c in node_types if isinstance(c, pb.CKDEType)}
-                t0 = time.time(); spbn_dpcavi.fit(training_sample, pb.Arguments(dpcavi_args)); time_spbn_dpcavi_train = time.time() - t0
+                spbn_gpcavi = base_spbn_dpm.clone()
+                gpcavi_args = {n: pb.Kwargs(inference_method=pb.DPCAVI(n_components=n_components_val)) for n, c in node_types if isinstance(c, pb.CKDEType)}
+                t0 = time.time(); spbn_gpcavi.fit(training_sample, pb.Arguments(gpcavi_args)); time_spbn_gpcavi_train = time.time() - t0
 
                 # -----------------------------------------------------------
                 # FITTING: PyBNesian DPM Standalone (Joint Baselines)
@@ -235,8 +235,8 @@ for structure_size in structure_sizes:
                 dpm_cavi = pb.DPM(nodes, pb.CAVI(n_components=n_components_val))
                 t0 = time.time(); dpm_cavi.fit(training_sample); time_dpm_cavi_train = time.time() - t0
 
-                dpm_dpcavi = pb.DPM(nodes, pb.DPCAVI(n_components=n_components_val))
-                t0 = time.time(); dpm_dpcavi.fit(training_sample); time_dpm_dpcavi_train = time.time() - t0
+                dpm_gpcavi = pb.DPM(nodes, pb.DPCAVI(n_components=n_components_val))
+                t0 = time.time(); dpm_gpcavi.fit(training_sample); time_dpm_gpcavi_train = time.time() - t0
 
                 # -----------------------------------------------------------
                 # FITTING: PyBNesian Memoized DPCAVI Variations
@@ -270,12 +270,12 @@ for structure_size in structure_sizes:
 
                     # Evaluate Structured DPMs
                     t0 = time.time(); spbn_cavi_slogl = spbn_cavi.slogl(validation_sample); time_spbn_cavi_pred = time.time() - t0
-                    t0 = time.time(); spbn_dpcavi_slogl = spbn_dpcavi.slogl(validation_sample); time_spbn_dpcavi_pred = time.time() - t0
+                    t0 = time.time(); spbn_gpcavi_slogl = spbn_gpcavi.slogl(validation_sample); time_spbn_gpcavi_pred = time.time() - t0
                     t0 = time.time(); spbn_mem_slogl = spbn_mem.slogl(validation_sample); time_spbn_mem_pred = time.time() - t0
 
                     # Evaluate Standalone DPMs
                     t0 = time.time(); dpm_cavi_slogl = dpm_cavi.slogl(validation_sample); time_dpm_cavi_pred = time.time() - t0
-                    t0 = time.time(); dpm_dpcavi_slogl = dpm_dpcavi.slogl(validation_sample); time_dpm_dpcavi_pred = time.time() - t0
+                    t0 = time.time(); dpm_gpcavi_slogl = dpm_gpcavi.slogl(validation_sample); time_dpm_gpcavi_pred = time.time() - t0
                     t0 = time.time(); dpm_mem_slogl = dpm_mem.slogl(validation_sample); time_dpm_mem_pred = time.time() - t0
 
                     # Aggregate results
@@ -287,22 +287,22 @@ for structure_size in structure_sizes:
                         # Training Times
                         'GPCBN_train_time': round(time_gpcbn_train, 4), 'GCBN_train_time': round(time_gcbn_train, 4), 'SPBN_VAR_train_time': round(time_spbn_var_train, 4),
                         'NR_train_time': round(time_nr_train, 4), 'UCV_train_time': round(time_ucv_train, 4),
-                        'SPBN_CAVI_train_time': round(time_spbn_cavi_train, 4), 'SPBN_DPCAVI_train_time': round(time_spbn_dpcavi_train, 4),
-                        'DPM_CAVI_train_time': round(time_dpm_cavi_train, 4), 'DPM_DPCAVI_train_time': round(time_dpm_dpcavi_train, 4),
+                        'SPBN_CAVI_train_time': round(time_spbn_cavi_train, 4), 'SPBN_DPCAVI_train_time': round(time_spbn_gpcavi_train, 4),
+                        'DPM_CAVI_train_time': round(time_dpm_cavi_train, 4), 'DPM_DPCAVI_train_time': round(time_dpm_gpcavi_train, 4),
                         'SPBN_MEM_train_time': round(time_spbn_mem_train, 4), 'DPM_MEM_train_time': round(time_dpm_mem_train, 4),
 
                         # Prediction Times (microseconds for granularity)
                         'GPCBN_time_us': round(time_gpcbn_pred * 1e6, 2), 'GCBN_time_us': round(time_gcbn_pred * 1e6, 2), 'SPBN_VAR_time_us': round(time_spbn_var_pred * 1e6, 2),
                         'NR_time_us': round(time_nr_pred * 1e6, 2), 'UCV_time_us': round(time_ucv_pred * 1e6, 2),
-                        'SPBN_CAVI_time_us': round(time_spbn_cavi_pred * 1e6, 2), 'SPBN_DPCAVI_time_us': round(time_spbn_dpcavi_pred * 1e6, 2),
-                        'DPM_CAVI_time_us': round(time_dpm_cavi_pred * 1e6, 2), 'DPM_DPCAVI_time_us': round(time_dpm_dpcavi_pred * 1e6, 2),
+                        'SPBN_CAVI_time_us': round(time_spbn_cavi_pred * 1e6, 2), 'SPBN_DPCAVI_time_us': round(time_spbn_gpcavi_pred * 1e6, 2),
+                        'DPM_CAVI_time_us': round(time_dpm_cavi_pred * 1e6, 2), 'DPM_DPCAVI_time_us': round(time_dpm_gpcavi_pred * 1e6, 2),
                         'SPBN_MEM_time_us': round(time_spbn_mem_pred * 1e6, 2), 'DPM_MEM_time_us': round(time_dpm_mem_pred * 1e6, 2),
 
                         # Log-Likelihood Absolute Error
                         'GPCBN_slogl_err': round(abs(gpcbn_slogl - true_slogl), 4), 'GCBN_slogl_err': round(abs(gcbn_slogl - true_slogl), 4), 'SPBN_VAR_slogl_err': round(abs(spbn_var_slogl - true_slogl), 4),
                         'NR_slogl_err': round(abs(nr_slogl - true_slogl), 4), 'UCV_slogl_err': round(abs(ucv_slogl - true_slogl), 4),
-                        'SPBN_CAVI_slogl_err': round(abs(spbn_cavi_slogl - true_slogl), 4), 'SPBN_DPCAVI_slogl_err': round(abs(spbn_dpcavi_slogl - true_slogl), 4),
-                        'DPM_CAVI_slogl_err': round(abs(dpm_cavi_slogl - true_slogl), 4), 'DPM_DPCAVI_slogl_err': round(abs(dpm_dpcavi_slogl - true_slogl), 4),
+                        'SPBN_CAVI_slogl_err': round(abs(spbn_cavi_slogl - true_slogl), 4), 'SPBN_DPCAVI_slogl_err': round(abs(spbn_gpcavi_slogl - true_slogl), 4),
+                        'DPM_CAVI_slogl_err': round(abs(dpm_cavi_slogl - true_slogl), 4), 'DPM_DPCAVI_slogl_err': round(abs(dpm_gpcavi_slogl - true_slogl), 4),
                         'SPBN_MEM_slogl_err': round(abs(spbn_mem_slogl - true_slogl), 4), 'DPM_MEM_slogl_err': round(abs(dpm_mem_slogl - true_slogl), 4)
                     }
                     results.append(res)

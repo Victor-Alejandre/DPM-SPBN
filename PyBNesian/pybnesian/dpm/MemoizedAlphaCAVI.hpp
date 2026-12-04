@@ -1,5 +1,5 @@
-#ifndef PYBNESIAN_DPM_MEMOIZED_DPCAVI_HPP
-#define PYBNESIAN_DPM_MEMOIZED_DPCAVI_HPP
+#ifndef PYBNESIAN_DPM_MEMOIZED_GPCAVI_HPP
+#define PYBNESIAN_DPM_MEMOIZED_GPCAVI_HPP
 
 #include <dataset/dataset.hpp>
 #include <dpm/InferenceMethod.hpp>
@@ -20,9 +20,9 @@ namespace dpm {
 
 using MatrixRowMajor = Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
 
-class MemoizedDPCAVI : public InferenceMethod {
+class MemoizedGPCAVI : public InferenceMethod {
 public:
-    MemoizedDPCAVI(
+    MemoizedGPCAVI(
         int n_components = 10,
         int batch_size = 0, // 0 means auto-compute with memory safeguards
         double tol = 1e-4,
@@ -43,15 +43,15 @@ public:
     );
 
     std::shared_ptr<InferenceMethod> clone() const override {
-        return std::make_shared<MemoizedDPCAVI>(*this);
+        return std::make_shared<MemoizedGPCAVI>(*this);
     }
 
     void infer(const DataFrame& df, const std::vector<std::string>& variables) override;
     
-    std::string ToString() const override { return "MemoizedDPCAVI"; }
+    std::string ToString() const override { return "MemoizedGPCAVI"; }
     bool is_python_derived() const override { return false; }
     pybind11::tuple __getstate__() const override;
-    static MemoizedDPCAVI __setstate__(pybind11::tuple t);
+    static MemoizedGPCAVI __setstate__(pybind11::tuple t);
 
 private:
     void _initialize_parameters(const MatrixRowMajor& X);
@@ -147,5 +147,5 @@ private:
 
 }  // namespace dpm
 
-#endif  // PYBNESIAN_DPM_MEMOIZED_DPCAVI_HPP
+#endif  // PYBNESIAN_DPM_MEMOIZED_GPCAVI_HPP
 
