@@ -1,16 +1,18 @@
 # Installation of the Modified PyBNesian Package
 
 ## Introduction  
-The **PyBNesian** package [1] is a Python library with a core built in **C++**, leveraging **OpenCL** for GPU acceleration. As stated in its README.md, this package provides tools for developing, training, and performing inference on semiparametric Bayesian networks (SPBNs), along with additional implementations such as kernel density estimation (KDE).  
+The **PyBNesian** package [1] is an open-source Python library for developing and learning Bayesian networks. Its core is implemented in **C++**, using Apache Arrow for interoperability with Python and **OpenCL** to accelerate certain computations, particularly those related to kernel density estimation (KDE). It supports several types of Bayesian networks, including semiparametric Bayesian networks (SPBNs), which combine parametric and non-parametric conditional probability distributions (CPDs).
 
-In our work, **Bandwidth Selectors on Semiparametric Bayesian Networks [2]**, we introduced three **bandwidth selection methods** for SPBNs:  
-- **Unbiased Cross-Validation (UCV)**  
-- **Smooth Cross-Validation (SCV)**  
-- **Plug-In (PI)**  
+In our work, **Dirichlet Process Mixtures within Semiparametric Bayesian Networks: A Novel Conditional Density Estimation Approach [2]**, we introduce a DPM-based approach for estimating non-parametric CPDs as an alternative to the original KDE-based implementation. We investigate different variational inference methods to perform inference over the mixture components and their parameters, including:
+
+- **Coordinate Ascent Variational Inference (CAVI)**
+- **Gamma-Prior CAVI (GPCAVI)**
+- **Memoized CAVI**
+ 
 
 Through extensive experimentation, we demonstrated the **enhanced ability of SPBNs** to learn both **parameters and structure** using these methods.  
 
-To implement these improvements, we **modified the original PyBNesian package**, introducing the new **bandwidth selectors** and extending SPBNs with methods that integrate these selectors into **parameter and structure learning**. This modified package is included in this repository.  
+To implement this approach, we modified the original PyBNesian package by introducing the new **DPM-based CPD** and integrating it into SPBN parameter and structure learning. The modified package is included in this repository and is required to reproduce the experiments presented in [2].
 
 The following guide provides **step-by-step instructions** for manually installing this modified version of PyBNesian.  
 
@@ -96,5 +98,5 @@ python setup.py install
 ```
 ## References
 1. Atienza, D., Bielza, C., Larrañaga, P., 2022a. PyBNesian: An extensible Python package for Bayesian networks. Neurocomputing 504, 204–209.
-2. Alejandre, V., Bielza, C., & Larrañaga, P. (in submission). Bandwidth selectors on semiparametric Bayesian networks. Information Sciences.
+2. Alejandre, V., Larrañaga, & P.Bielza, C. (in submission). Dirichlet Process Mixtures within Semiparametric Bayesian Networks: A Novel Conditional Density Estimation Approach. Knowledge Based-Systems.
 3. Soloviev, V. P., Larrañaga, P., & Bielza, C. (2024). EDAspy: An extensible python package for estimation of distribution algorithms. Neurocomputing, 598, 128043.

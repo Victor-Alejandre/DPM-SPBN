@@ -13,9 +13,11 @@ out-of-sample predictive capability of the learned Bayesian Networks by computin
 the log-likelihood on held-out test folds.
 
 To accurately reflect practical machine learning workflows, the script executes a 
-systematic grid search over key structure learning hyperparameters—specifically, 
-the internal cross-validation folds used for scoring candidate graphs and the 
-search patience used during the hill-climbing process. 
+systematic grid search across two initial network structure types (all nodes 
+initialized as 'Gaussian' vs. all nodes initialized as 'NonParametric') and all 
+four hyperparameter combinations of internal cross-validation folds 
+(k_fold in [5, 10]) used for scoring candidate graphs and search patience 
+(patience in [0, 5]) used during the hill-climbing process.
 
 Methodology and Evaluated Models:
 ---------------------------------
@@ -33,24 +35,18 @@ We compare two main approaches for modeling the nonparametric continuous nodes:
 
 Handling Large Datasets:
 ------------------------
-For computationally heavy datasets (e.g., 'gas_emission' and 'metropt'), evaluating 
-every candidate graph using Unbiased Cross-Validation (UCV) during the hill-climbing 
-structure search phase becomes intractable. To maintain scalability, these specific 
-datasets utilize a blended 'NR_UCV' approach when the UCV method is queued. 
-
-This hybrid approach leverages the computationally cheaper Normal Reference (NR) method 
-to navigate the search space and learn the structure. Once the optimal graph structure 
-is found, it applies the more rigorous UCV bandwidth selection exclusively for the final 
-parameter fitting phase.
+All datasets are evaluated using all four methods (NR, UCV, SPBN_CAVI, and 
+SPBN_GPCAVI), with the sole exception of 'casp'. Because evaluating every candidate 
+graph with Unbiased Cross-Validation (UCV) during hill-climbing structure search 
+becomes computationally intractable on 'casp', UCV is skipped for that dataset while 
+NR, SPBN_CAVI, and SPBN_GPCAVI are still executed in full.
 """
 
 import os
 import gc
-import sys
 import time
 import warnings
 import pandas as pd
-import numpy as np
 import pybnesian as pb
 from sklearn.model_selection import KFold
 
@@ -68,72 +64,139 @@ os.makedirs(OUTPUT_PATH, exist_ok=True)
 N_SPLITS = 10                # 10-Fold Cross-Validation for the outer evaluation loop.
 GRID_K_FOLD = [5, 10]        # Folds used internally by ValidatedLikelihood for graph scoring.
 GRID_PATIENCE = [0, 5]       # Patience used by GreedyHillClimbing to escape local optima.
-GRID_N_COMPONENTS = [20] # Initial components allocated to Dirichlet Process Mixtures.
+GRID_N_COMPONENTS = [20]     # Initial components allocated to Dirichlet Process Mixtures.
 
-# Initial node type assignments for the empty starting graph.
-TYPE_MODES = ['Gaussian', 'NonParametric'] 
+# Two initial node type assignments for the empty starting graph.
+TYPE_MODES = ['Gaussian', 'NonParametric']
 
-# Core SPBN methods evaluated. 
+# Core SPBN methods evaluated.
 METHODS = ['NR', 'UCV', 'SPBN_CAVI', 'SPBN_GPCAVI']
 
+# Datasets where UCV is omitted due to computational intractability.
+SKIP_UCV_DATASETS = ['casp']
+
 
 # ==============================================================================
-# 2. DATASET LOADER
+# 2. DATASET LOADER & CLEANING HELPERS
 # ==============================================================================
+def report_cleaning(name, raw_df, proc_df):
+    """Prints a summary flagging whether rows or variables were reduced during preprocessing."""
+    raw_rows, raw_cols = raw_df.shape
+    proc_rows, proc_cols = proc_df.shape
+    rows_reduced = proc_rows < raw_rows
+    vars_reduced = proc_cols < raw_cols
+    dropped_cols = [c for c in raw_df.columns if c not in proc_df.columns]
+
+    print(f"[PREPROCESSING FLAG] {name}")
+    print(f"  Shape        : {raw_df.shape} -> {proc_df.shape}")
+    print(f"  Rows reduced : {rows_reduced} (removed {raw_rows - proc_rows} rows)")
+    print(f"  Vars reduced : {vars_reduced} (removed {raw_cols - proc_cols} cols: {dropped_cols if dropped_cols else 'None'})")
+
+
+def find_htru2_file():
+    """Finds the HTRU_2 file regardless of directory spelling or extension (.csv, .data, or none)."""
+    candidates = [
+        'uci_datasets/hrtu2/HTRU_2.csv',
+        'uci_datasets/hrtu2/HTRU_2.data',
+        'uci_datasets/hrtu2/HTRU_2',
+        'uci_datasets/htru2/HTRU_2.csv',
+        'uci_datasets/htru2/HTRU_2.data',
+        'uci_datasets/htru2/HTRU_2',
+    ]
+    for path in candidates:
+        if os.path.isfile(path):
+            return path
+    raise FileNotFoundError(f"Could not find HTRU_2 file in any of: {candidates}")
+
+
 def load_all_datasets():
     """
     Loads, cleans, and standardizes all available real-world UCI datasets into a 
-    dictionary. Removes IDs, class labels, and ensures numeric types[cite: 3].
+    dictionary. Removes IDs, discrete/low-cardinality columns, class labels, 
+    and ensures float64 numeric types.
     """
     datasets = {}
 
     # Glass Identification
     try:
         col = ['ID', "RI", "Na", "Mg", "Al", "Si", "K", "Ca", "Ba", "Fe", "class"]
-        df = pd.read_csv('uci_datasets/glass_identification/glass.data', sep=',', header=None, names=col)
-        datasets['glass'] = df.drop(columns=['ID', 'class']).dropna()
-    except Exception as e: print(f"Skipping Glass: {e}")
+        raw = pd.read_csv('uci_datasets/glass_identification/glass.data', sep=',', header=None, names=col)
+        proc = raw.drop(columns=['ID', 'class']).astype('float64').dropna().reset_index(drop=True)
+        report_cleaning('glass', raw, proc)
+        datasets['glass'] = proc
+    except Exception as e:
+        print(f"Skipping Glass: {e}")
 
     # QSAR Aquatic
     try:
-        df = pd.read_csv('uci_datasets/qsar_aquatic_toxicity/qsar_aquatic_toxicity.csv', sep=';', header=None)
-        df.columns = ['TPSA(Tot)', 'SAacc', 'H-050', 'MLOGP', 'RDCHI', 'GATS1p', 'nN', 'C-040', 'LC50']
-        datasets['qsar_aquatic'] = df.drop(columns=['nN', 'H-050', 'C-040']).dropna()
-    except Exception as e: print(f"Skipping QSAR Aquatic: {e}")
+        raw = pd.read_csv('uci_datasets/qsar_aquatic_toxicity/qsar_aquatic_toxicity.csv', sep=';', header=None)
+        raw.columns = ['TPSA(Tot)', 'SAacc', 'H-050', 'MLOGP', 'RDCHI', 'GATS1p', 'nN', 'C-040', 'LC50']
+        proc = raw.drop(columns=['nN', 'H-050', 'C-040']).astype('float64').dropna().reset_index(drop=True)
+        report_cleaning('qsar_aquatic', raw, proc)
+        datasets['qsar_aquatic'] = proc
+    except Exception as e:
+        print(f"Skipping QSAR Aquatic: {e}")
 
-    # QSAR Fish Toxicity
+    # QSAR Fish Toxicity (Corrected: drop discrete count descriptors 'NdsCH' and 'NdssC')
     try:
         col = ["CIC0", "SM1_Dz(Z)", "GATS1i", "NdsCH", "NdssC", "MLOGP", "LC50 [-LOG(mol/L)]"]
-        df = pd.read_csv('uci_datasets/qsar_fish_toxicity/qsar_fish_toxicity.csv', sep=';', names=col)
-        datasets['qsar_fish'] = df.astype('float64').dropna()
-    except Exception as e: print(f"Skipping QSAR Fish: {e}")
+        raw = pd.read_csv('uci_datasets/qsar_fish_toxicity/qsar_fish_toxicity.csv', sep=';', names=col)
+        proc = raw.drop(columns=['NdsCH', 'NdssC']).astype('float64').dropna().reset_index(drop=True)
+        report_cleaning('qsar_fish', raw, proc)
+        datasets['qsar_fish'] = proc
+    except Exception as e:
+        print(f"Skipping QSAR Fish: {e}")
 
-    # Ionosphere
+    # Ionosphere (Corrected: drop attr_0 and attr_1 instead of attr_1 and attr_2)
     try:
         col = [f'attr_{i}' for i in range(34)] + ['class']
-        df = pd.read_csv('uci_datasets/ionosphere/ionosphere.data', names=col)
-        datasets['ionosphere'] = df.drop(columns=['class', 'attr_1', 'attr_2']).astype('float64').dropna()
-    except Exception as e: print(f"Skipping Ionosphere: {e}")
+        raw = pd.read_csv('uci_datasets/ionosphere/ionosphere.data', names=col)
+        proc = raw.drop(columns=['class', 'attr_0', 'attr_1']).astype('float64').dropna().reset_index(drop=True)
+        report_cleaning('ionosphere', raw, proc)
+        datasets['ionosphere'] = proc
+    except Exception as e:
+        print(f"Skipping Ionosphere: {e}")
 
-    # Yeast
+    # Yeast (Corrected: also drop discrete/low-cardinality 'erl' and 'pox', and duplicate rows)
     try:
         col = ["Sequence Name", "mcg", "gvh", "alm", "mit", "erl", "pox", "vac", "nuc", 'class']
-        df = pd.read_csv('uci_datasets/yeast/yeast.data', sep=r'\s+', header=None, names=col)
-        datasets['yeast'] = df.drop(columns=["Sequence Name", 'class']).dropna()
-    except Exception as e: print(f"Skipping Yeast: {e}")
+        raw = pd.read_csv('uci_datasets/yeast/yeast.data', sep=r'\s+', header=None, names=col)
+        proc = (
+            raw.drop(columns=["Sequence Name", 'class', 'erl', 'pox'])
+            .astype('float64')
+            .dropna()
+            .drop_duplicates()
+            .reset_index(drop=True)
+        )
+        report_cleaning('yeast', raw, proc)
+        datasets['yeast'] = proc
+    except Exception as e:
+        print(f"Skipping Yeast: {e}")
 
-    # Wine Quality
+    # Wine Quality (Corrected: drop discrete target 'quality' and duplicate rows)
     try:
-        df = pd.read_csv('uci_datasets/wine_quality/winequality-white.csv', sep=';')
-        datasets['wine_quality'] = df.astype({col: 'float64' for col in df.select_dtypes(include='number').columns}).dropna()
-    except Exception as e: print(f"Skipping Wine Quality: {e}")
+        raw = pd.read_csv('uci_datasets/wine_quality/winequality-white.csv', sep=';')
+        proc = (
+            raw.astype({c: 'float64' for c in raw.select_dtypes(include='number').columns})
+            .drop(columns=['quality'])
+            .dropna()
+            .drop_duplicates()
+            .reset_index(drop=True)
+        )
+        report_cleaning('wine_quality', raw, proc)
+        datasets['wine_quality'] = proc
+    except Exception as e:
+        print(f"Skipping Wine Quality: {e}")
 
     # Magic Gamma
     try:
         col = ['fLength', 'fWidth', 'fSize', 'fConc', 'fConc1', 'fAsym', 'fM3Long', 'fM3Trans', 'fAlpha', 'fDist', 'class']
-        df = pd.read_csv('uci_datasets/magic_gamma/magic04.data', header=None, sep=',', names=col)
-        datasets['magic_gamma'] = df.drop(columns=['class']).astype('float64').dropna()
-    except Exception as e: print(f"Skipping Magic Gamma: {e}")
+        raw = pd.read_csv('uci_datasets/magic_gamma/magic04.data', header=None, sep=',', names=col)
+        proc = raw.drop(columns=['class']).astype('float64').dropna().reset_index(drop=True)
+        report_cleaning('magic_gamma', raw, proc)
+        datasets['magic_gamma'] = proc
+    except Exception as e:
+        print(f"Skipping Magic Gamma: {e}")
 
     # Breast Cancer (WDBC)
     try:
@@ -145,64 +208,75 @@ def load_all_datasets():
         features_se = [f"{f}_se" for f in base_features]
         features_worst = [f"{f}_worst" for f in base_features]
         col = ["id", "diagnosis"] + features_mean + features_se + features_worst
-        
-        df = pd.read_csv('uci_datasets/breast_cancer/wdbc.data', header=None, names=col)
-        datasets['breast_cancer'] = df.drop(columns=["id", "diagnosis"]).dropna()
-        datasets['breast_cancer'] = datasets['breast_cancer'].astype('float64')
-    except Exception as e: 
+
+        raw = pd.read_csv('uci_datasets/breast_cancer/wdbc.data', header=None, names=col)
+        proc = raw.drop(columns=["id", "diagnosis"]).astype('float64').dropna().reset_index(drop=True)
+        report_cleaning('breast_cancer', raw, proc)
+        datasets['breast_cancer'] = proc
+    except Exception as e:
         print(f"Skipping Breast Cancer: {e}")
 
     # Travel Ratings
     try:
-        df = pd.read_csv('uci_datasets/travel_ratings/google_review_ratings.csv')
-        df = df.drop(columns=['User', 'Unnamed: 25'])
-        df = df.drop_duplicates()
+        raw = pd.read_csv('uci_datasets/travel_ratings/google_review_ratings.csv')
+        proc = raw.drop(columns=['User', 'Unnamed: 25']).drop_duplicates()
 
         # Helper function to strip non-numeric characters from user ratings
         def clean_and_convert(series):
             return pd.to_numeric(series.astype(str).str.replace(r'[^\d.-]', '', regex=True), errors='coerce')
 
-        df = df.apply(clean_and_convert)
-        datasets['travel_ratings'] = df.dropna()
-    except Exception as e: print(f"Skipping Travel Ratings: {e}")
+        proc = proc.apply(clean_and_convert).astype('float64').dropna().reset_index(drop=True)
+        report_cleaning('travel_ratings', raw, proc)
+        datasets['travel_ratings'] = proc
+    except Exception as e:
+        print(f"Skipping Travel Ratings: {e}")
 
     # Waveform Noise
     try:
         col = [f"attr{i}" for i in range(1, 41)] + ['class']
-        df = pd.read_csv('uci_datasets/waveform/waveform_noise.data', names=col)
-        df = df.drop(columns=['class'])
-        datasets['waveform'] = df.astype({c: 'float64' for c in df.select_dtypes(include='number').columns}).dropna()
-    except Exception as e: print(f"Skipping Waveform: {e}")
+        raw = pd.read_csv('uci_datasets/waveform/waveform_noise.data', names=col)
+        proc = raw.drop(columns=['class'])
+        proc = (
+            proc.astype({c: 'float64' for c in proc.select_dtypes(include='number').columns})
+            .dropna()
+            .reset_index(drop=True)
+        )
+        report_cleaning('waveform', raw, proc)
+        datasets['waveform'] = proc
+    except Exception as e:
+        print(f"Skipping Waveform: {e}")
 
-    # Gas Turbine Emission
+    # CASP (Physicochemical Properties of Protein Tertiary Structure)
     try:
-        gas_df = pd.read_csv('uci_datasets/gas_turbine_emission/gt_2011.csv', sep=",")
-        gas_df = gas_df.astype({col: 'float64' for col in gas_df.select_dtypes(include='number').columns})
+        raw = pd.read_csv('uci_datasets/physicochemical/casp.csv')
+        num_cols = raw.select_dtypes(include='number').columns
+        proc = (
+            raw[num_cols]
+            .drop(columns=['F5'])
+            .astype('float64')
+            .dropna()
+            .drop_duplicates()
+            .reset_index(drop=True)
+        )
+        report_cleaning('casp', raw, proc)
+        datasets['casp'] = proc
+    except Exception as e:
+        print(f"Skipping CASP: {e}")
 
-        # Concatenate multiple years into a single dataframe
-        for year in [2012, 2013, 2014]:
-            temp_df = pd.read_csv(f'uci_datasets/gas_turbine_emission/gt_{year}.csv', sep=",")
-            gas_df = pd.concat([gas_df, temp_df], ignore_index=True)
-            
-        datasets['gas_emission'] = gas_df.astype('float64').dropna()
-    except Exception as e: 
-        print(f"Skipping Gas Turbine: {e}")
-
-    # MetroPT-3
+    # HTRU2 (Pulsar Candidates)
     try:
-        df = pd.read_csv('uci_datasets/metropt/metropt.csv')
-        df = df.drop(['Unnamed: 0', 'timestamp'], axis=1)
-        df = df.astype({c: 'float64' for c in df.select_dtypes(include='number').columns})
-
-        # Remove columns with almost no variance/uniqueness to prevent singular matrices
-        threshold = 10
-        few_unique_columns = df.columns[df.nunique() < threshold]
-        df = df.drop(columns=few_unique_columns)
-        df = df.dropna()
-        
-        # Subsample to 50k to maintain reasonable experiment runtimes
-        datasets['metropt'] = df.sample(n=50000, random_state=50000)
-    except Exception as e: print(f"Skipping MetroPT-3: {e}")
+        htru_path = find_htru2_file()
+        col = [
+            'mean_ip', 'std_ip', 'kurtosis_ip', 'skewness_ip',
+            'mean_dm_snr', 'std_dm_snr', 'kurtosis_dm_snr', 'skewness_dm_snr',
+            'class'
+        ]
+        raw = pd.read_csv(htru_path, sep=',', header=None, names=col)
+        proc = raw.drop(columns=['class']).astype('float64').dropna().reset_index(drop=True)
+        report_cleaning('htru2', raw, proc)
+        datasets['htru2'] = proc
+    except Exception as e:
+        print(f"Skipping HTRU2: {e}")
 
     return datasets
 
@@ -213,13 +287,13 @@ def load_all_datasets():
 def get_node_types_list(nodes, type_mode, method_category):
     """
     Generates a list of initial (node, CPD_Type) pairs to seed the empty starting graph.
-    The Hill-Climbing algorithm evaluates adding edges and mutating these node types dynamically[cite: 3].
+    The Hill-Climbing algorithm evaluates adding edges and mutating these node types dynamically.
     """
     type_list = []
     # DPM models utilize CDPMType; classical SPBN utilizes CKDEType.
     np_class = pb.CDPMType() if method_category == 'DPM' else pb.CKDEType()
     gauss_class = pb.LinearGaussianCPDType()
-    
+
     for node in nodes:
         t = gauss_class if type_mode == 'Gaussian' else np_class
         type_list.append((node, t))
@@ -232,24 +306,23 @@ def get_node_types_list(nodes, type_mode, method_category):
 if __name__ == '__main__':
     # Load all available UCI datasets into memory
     datasets = load_all_datasets()
-    
-    # KFold handles the outer cross-validation splitting to evaluate out-of-sample performance[cite: 3].
+
+    # KFold handles the outer cross-validation splitting to evaluate out-of-sample performance.
     kf = KFold(n_splits=N_SPLITS, shuffle=True, random_state=1)
-    
+
     # Initialize generic operators for structural search.
     # ArcOperatorSet manages edge addition/removal/reversal.
-    # ChangeNodeTypeSet manages toggling nodes between Gaussian and Nonparametric assumptions[cite: 3].
+    # ChangeNodeTypeSet manages toggling nodes between Gaussian and Nonparametric assumptions.
     operators = pb.OperatorPool([pb.ArcOperatorSet(), pb.ChangeNodeTypeSet()])
     hc = pb.GreedyHillClimbing()
-    
-    results_csv_path = f"{OUTPUT_PATH}/all_pipeline_results.csv"
-    experiment_results = []
+
+    results_csv_path = os.path.join(OUTPUT_PATH, "all_pipeline_results.csv")
 
     print(f"\nLoaded {len(datasets)} dataset(s): {list(datasets.keys())}\n")
 
-    # Iterate through all available real-world datasets[cite: 3].
+    # Iterate through all available real-world datasets.
     for df_name, current_df in datasets.items():
-        
+
         n_rows, n_cols = current_df.shape
         mem_mb = current_df.memory_usage(deep=True).sum() / (1024 ** 2)
 
@@ -260,36 +333,39 @@ if __name__ == '__main__':
         print(f"{'='*60}")
 
         columns = list(current_df.columns)
-        
-        fold_idx = 0
-        
+
         # Outer loop: K-Fold cross-validation to get train/test splits.
-        for train_index, test_index in kf.split(current_df):
+        for fold_idx, (train_index, test_index) in enumerate(kf.split(current_df)):
             X_train, X_test = current_df.iloc[train_index], current_df.iloc[test_index]
 
             print(f"\n--- {df_name} | Fold {fold_idx + 1}/{N_SPLITS} | "
                   f"Train: {X_train.shape[0]} rows | Test: {X_test.shape[0]} rows ---")
-            
+
             for method in METHODS:
+                # Skip UCV on datasets where full UCV structure search is intractable (e.g., CASP).
+                if method == 'UCV' and df_name in SKIP_UCV_DATASETS:
+                    print(f"Skipping UCV for {df_name} | Fold {fold_idx} (excluded due to computational cost).")
+                    continue
+
                 # Group methods into categories to establish correct search grids and node types
                 if method in ['NR', 'UCV']:
-                    # Standard SPBN methods perform structural search over folds and patience 
+                    # Standard SPBN methods perform structural search over folds and patience
                     # but do not utilize Dirichlet components.
                     type_modes_to_run = TYPE_MODES
                     k_folds_to_run = GRID_K_FOLD
                     patiences_to_run = GRID_PATIENCE
-                    comps_to_run = [-1] 
+                    comps_to_run = [-1]
                     method_cat = 'Standard'
-                else: 
+                else:
                     # DPM-based SPBN methods evaluate structural grids AND mixture component grids.
                     type_modes_to_run = TYPE_MODES
                     k_folds_to_run = GRID_K_FOLD
                     patiences_to_run = GRID_PATIENCE
                     comps_to_run = GRID_N_COMPONENTS
                     method_cat = 'DPM'
-                
+
                 for t_mode in type_modes_to_run:
-                    
+
                     # Construct the initial empty graph to seed the search algorithm.
                     init_types = get_node_types_list(columns, t_mode, method_cat)
                     if method_cat == 'DPM':
@@ -306,23 +382,28 @@ if __name__ == '__main__':
                                             f"k={k_cv} | p={patience} | c={n_comp}")
                                 print(f"Running: {run_desc}")
 
+                                est_model = None
+                                score_obj = None
+                                current_start = None
+                                args_obj = None
+
                                 try:
                                     # --------------------------------------------------
                                     # SETUP: Scoring Object and Arguments
                                     # --------------------------------------------------
-                                    # We use internal cross-validation (ValidatedLikelihood) to score candidate 
+                                    # We use internal cross-validation (ValidatedLikelihood) to score candidate
                                     # graphs during the Hill-Climbing search.
                                     if method in ['NR', 'UCV']:
                                         score_obj = pb.ValidatedLikelihood(X_train, seed=10, k=k_cv)
                                         args_obj = None
-                                        
+
                                     elif method in ['SPBN_CAVI', 'SPBN_GPCAVI']:
                                         dpm_args = {}
                                         cdpm_ref = pb.CDPMType()
 
                                         # Map the Variational Inference method to all nonparametric nodes
                                         for node_name in columns:
-                                            dict_key = (node_name, cdpm_ref) 
+                                            dict_key = (node_name, cdpm_ref)
                                             if method == 'SPBN_CAVI':
                                                 dpm_args[dict_key] = pb.Kwargs(inference_method=pb.CAVI(n_components=n_comp))
                                             else:
@@ -337,9 +418,7 @@ if __name__ == '__main__':
                                     # --------------------------------------------------
                                     # STAGE 1: Structure Search & STAGE 2: Parameter Fitting
                                     # --------------------------------------------------
-                                    # Depending on the method, we utilize specialized estimation and fitting functions[cite: 3].
-                                    logged_method = method
-                                    
+                                    # Depending on the method, we utilize specialized estimation and fitting functions.
                                     if method == 'NR':
                                         # Standard Hill-Climbing using Normal Reference for both search and parameter fitting.
                                         est_model = hc.estimate(
@@ -347,41 +426,18 @@ if __name__ == '__main__':
                                             start=current_start, epsilon=0.01, patience=patience
                                         )
                                         est_model.fit(X_train)
-                                        
+
                                     elif method == 'UCV':
-                                        # UCV requires a specific bandwidth selector object passed to both estimation and fitting.
+                                        # Standard UCV strategy: `estimate_wbm` uses UCV throughout both the
+                                        # exhaustive structural search AND final parameter fitting.
                                         ucv_selector = pb.UCV()
-                                        
-                                        # --- COMPUTATIONAL ADAPTATION FOR MASSIVE DATASETS ---
-                                        # Running standard UCV bandwidth selection during the exhaustive Hill-Climbing
-                                        # search on massive datasets is computationally prohibitive due to the volume 
-                                        # of candidate graphs evaluated. 
-                                        # Therefore, we substitute a blended 'NR_UCV' strategy:
-                                        if df_name in ['gas_emission', 'metropt']:
-                                            # 1. Structure Learning Phase: Use Normal Reference (NR). 
-                                            # By invoking standard `hc.estimate`, the algorithm defaults to the score_obj 
-                                            # logic which uses the computationally lighter NR method to lock in the final structure.
-                                            est_model = hc.estimate(
-                                                operators=operators, score=score_obj,
-                                                start=current_start, epsilon=0.01, patience=patience
-                                            )
-                                            # 2. Parameter Fitting Phase: Use UCV. 
-                                            # Once the final graph architecture is decided, we execute `fit_wbm` passing 
-                                            # the UCV selector to fit the exact parameters more rigorously.
-                                            est_model.fit_wbm(X_train, ucv_selector)
-                                            
-                                            # Log this run distinctly in the CSV so we know this adaptation occurred
-                                            logged_method = 'NR_UCV'
-                                        else:
-                                            # Standard UCV strategy: `estimate_wbm` uses UCV throughout both the 
-                                            # exhaustive structural search AND final parameter fitting.
-                                            est_model = hc.estimate_wbm(
-                                                operators=operators, score=score_obj,
-                                                start=current_start, epsilon=0.01, patience=patience, 
-                                                m_bselector=ucv_selector
-                                            )
-                                            est_model.fit_wbm(X_train, ucv_selector)
-                                        
+                                        est_model = hc.estimate_wbm(
+                                            operators=operators, score=score_obj,
+                                            start=current_start, epsilon=0.01, patience=patience,
+                                            m_bselector=ucv_selector
+                                        )
+                                        est_model.fit_wbm(X_train, ucv_selector)
+
                                     elif method in ['SPBN_CAVI', 'SPBN_GPCAVI']:
                                         # DPM variants pass their constructed inference arguments to the base search and fit methods.
                                         est_model = hc.estimate(
@@ -391,23 +447,23 @@ if __name__ == '__main__':
                                         est_model.fit(X_train, args_obj)
 
                                     total_time = time.time() - t_0
-                                    
+
                                     # --------------------------------------------------
                                     # EVALUATION
                                     # --------------------------------------------------
-                                    # Evaluate the learned structure and parameters against the held-out test fold[cite: 3].
+                                    # Evaluate the learned structure and parameters against the held-out test fold.
                                     slog = float(est_model.slogl(X_test))
-                                    
+
                                     # --------------------------------------------------
                                     # MODEL SAVING & METRICS LOGGING
                                     # --------------------------------------------------
                                     comp_str = f"_c{n_comp}" if n_comp != -1 else ""
-                                    net_file = (f"{OUTPUT_PATH}/{NetworkClass.__name__}_{logged_method}_{t_mode}"
-                                                f"_k{k_cv}_p{patience}{comp_str}_{df_name}_{fold_idx}")
+                                    net_file = os.path.join(
+                                        OUTPUT_PATH,
+                                        f"{NetworkClass.__name__}_{method}_{t_mode}"
+                                        f"_k{k_cv}_p{patience}{comp_str}_{df_name}_{fold_idx}"
+                                    )
                                     est_model.save(net_file, include_cpd=True)
-
-                                    # Clear objects tying up C++ backend memory
-                                    del score_obj, current_start
 
                                     new_result = pd.DataFrame([{
                                         'dataset': df_name,
@@ -415,28 +471,24 @@ if __name__ == '__main__':
                                         'n_cols': n_cols,
                                         'fold': fold_idx,
                                         'initial_network': t_mode,
-                                        'learning_method': logged_method,
+                                        'learning_method': method,
                                         'k_fold': k_cv,
                                         'patience': patience,
                                         'n_components': n_comp if n_comp != -1 else 'N/A',
                                         'log_likelihood': slog,
                                         'time': total_time
                                     }])
-                                    
+
                                     # Append incrementally to the CSV so partial results are safe against crashes.
                                     file_exists = os.path.isfile(results_csv_path)
                                     new_result.to_csv(results_csv_path, mode='a', header=not file_exists, index=False)
 
-                                    del est_model
-                                    gc.collect()
-
                                 except Exception as e:
                                     print(f"  [ERROR] Failed on {run_desc}: {e}")
-                                    if 'est_model' in locals(): del est_model
-                                    if 'score_obj' in locals(): del score_obj
-                                    if 'current_start' in locals(): del current_start
-                                    gc.collect()
 
-            fold_idx += 1
+                                finally:
+                                    # Clear objects tying up C++ backend memory
+                                    del est_model, score_obj, current_start, args_obj
+                                    gc.collect()
 
     print("\n🎉 ALL REAL-WORLD UCI PIPELINE EXPERIMENTS COMPLETED SUCCESSFULLY!")
