@@ -152,7 +152,7 @@ structure_sizes = [5, 10, 15]                                    # Defines the n
 density_levels = ['smooth', 'medium', 'rough', 'nonparametric']  # The underlying configurations.
 training_sizes = [200, 2000, 10000, 50000]                       # Determines the quantity of training observations.
 validation_sizes = [10000]                                       # Size of the separate dataset used to score learned networks.
-iterations = 50                                                  # Total trials per configuration to ensure stable average metrics.
+iterations = 1                                                  # Total trials per configuration to ensure stable average metrics.
 
 # -- Model-Specific Hyperparameters --
 # n_components_val: Specifies the number of mixture components for Dirichlet Process variants (CAVI/GPCAVI).
@@ -285,11 +285,11 @@ for structure_size in structure_sizes:
                         'density_level': density_level, 'training_size': train_size,
                         'validation_size': val_size, 'n_components': n_components_val, 'memoized_iters': memoized_iters,
 
-                        'GPCBN_train_time': round(time_gpcbn_train, 4), 'GCBN_train_time': round(time_gcbn_train, 4), 'SPBN_VAR_train_time': round(time_spbn_var_train, 4),
-                        'NR_train_time': round(time_nr_train, 4), 'UCV_train_time': round(time_ucv_train, 4),
-                        'SPBN_CAVI_train_time': round(time_spbn_cavi_train, 4), 'SPBN_GPCAVI_train_time': round(time_spbn_gpcavi_train, 4),
-                        'DPM_CAVI_train_time': round(time_dpm_cavi_train, 4), 'DPM_GPCAVI_train_time': round(time_dpm_gpcavi_train, 4),
-                        'SPBN_MEM_train_time': round(time_spbn_mem_train, 4), 'DPM_MEM_train_time': round(time_dpm_mem_train, 4),
+                        'GPCBN_train_time': round(time_gpcbn_train, 4), 'GCBN_train_time': round(time_gcbn_train, 6), 'SPBN_VAR_train_time': round(time_spbn_var_train, 6),
+                        'NR_train_time': round(time_nr_train, 6), 'UCV_train_time': round(time_ucv_train, 6),
+                        'SPBN_CAVI_train_time': round(time_spbn_cavi_train, 6), 'SPBN_GPCAVI_train_time': round(time_spbn_gpcavi_train, 6),
+                        'DPM_CAVI_train_time': round(time_dpm_cavi_train, 6), 'DPM_GPCAVI_train_time': round(time_dpm_gpcavi_train, 6),
+                        'SPBN_MEM_train_time': round(time_spbn_mem_train, 6), 'DPM_MEM_train_time': round(time_dpm_mem_train, 6),
 
                         # Prediction times scaled to microseconds
                         'GPCBN_time_us': round(time_gpcbn_pred * 1e6, 2), 'GCBN_time_us': round(time_gcbn_pred * 1e6, 2), 'SPBN_VAR_time_us': round(time_spbn_var_pred * 1e6, 2),

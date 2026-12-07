@@ -91,7 +91,7 @@ Once all prerequisites are installed, we recommend using **[Anaconda](https://ww
 
 ```bash
 git clone [repository-url]
-cd BandwidthSelection
+cd DPM-SPBN
 pip install -r requirements.txt
 cd mod_PyBNesian
 python setup.py install
