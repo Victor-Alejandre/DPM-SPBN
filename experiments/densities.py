@@ -81,23 +81,23 @@ def compute_density_part1_five_smooth(x):
     return scipy.stats.norm().pdf(x.iloc[0])
 
 def compute_density_part2_five_smooth(x):
-    """Evaluates marginal density for Node B[cite: 9]."""
+    """Evaluates marginal density for Node B."""
     return 0.5 * scipy.stats.norm(-2, 2).pdf(x.iloc[1]) + 0.5 * scipy.stats.norm(2, 2).pdf(x.iloc[1])
 
 def compute_density_part3_five_smooth(x):
-    """Evaluates conditional density for Node C | A, B[cite: 9]."""
+    """Evaluates conditional density for Node C | A, B."""
     return scipy.stats.norm(x.iloc[0] * x.iloc[1], 1).pdf(x.iloc[2])
 
 def compute_density_part4_five_smooth(x):
-    """Evaluates conditional density for Node D | C[cite: 9]."""
+    """Evaluates conditional density for Node D | C."""
     return scipy.stats.norm(10 + 0.8 * x.iloc[2], 0.5).pdf(x.iloc[3])
 
 def compute_density_part5_five_smooth(x):
-    """Evaluates conditional density for Node E | D[cite: 9]."""
+    """Evaluates conditional density for Node E | D."""
     return scipy.stats.norm(1 / (1 + math.exp(-1 * x.iloc[3])), 0.5).pdf(x.iloc[4])
 
 def log_density_five_smooth(x):
-    """Aggregates partial densities to compute the true joint log-density for 5-node smooth configuration[cite: 9]."""
+    """Aggregates partial densities to compute the true joint log-density for 5-node smooth configuration."""
     with ThreadPoolExecutor() as executor:
         futures = [
             executor.submit(compute_density_part1_five_smooth, x),
@@ -120,8 +120,8 @@ def log_density_five_smooth(x):
 
 def sampling_five_medium(seed, N=100):
     """
-    Samples from the 5-node medium density configuration[cite: 9].
-    Introduces wider mixtures for Node B and non-linear conditional dependencies for C and E[cite: 9].
+    Samples from the 5-node medium density configuration.
+    Introduces wider mixtures for Node B and non-linear conditional dependencies for C and E.
     """
     np.random.seed(seed)
     sample = np.zeros((N, 5))
@@ -177,7 +177,7 @@ def compute_density_part5_five_medium(x):
             (1 - 1 / (1 + math.exp(-1 * x.iloc[3] / 3))) * scipy.stats.norm(2, 0.5).pdf(x.iloc[4]))
 
 def log_density_five_medium(x):
-    """Aggregates partial densities to compute the true joint log-density for 5-node medium configuration[cite: 9]."""
+    """Aggregates partial densities to compute the true joint log-density for 5-node medium configuration."""
     with ThreadPoolExecutor() as executor:
         futures = [
             executor.submit(compute_density_part1_five_medium, x),
@@ -200,8 +200,8 @@ def log_density_five_medium(x):
 
 def sampling_five_rough(seed, N=100):
     """
-    Samples from the 5-node rough density configuration[cite: 9].
-    Features highly irregular mixtures and sharp non-linear thresholds for conditional nodes[cite: 9].
+    Samples from the 5-node rough density configuration.
+    Features highly irregular mixtures and sharp non-linear thresholds for conditional nodes.
     """
     np.random.seed(seed)
     sample = np.zeros((N, 5))
@@ -263,7 +263,7 @@ def compute_density_part5_five_rough(x):
     return 1 / (1 + math.exp(-1 * x.iloc[3] / 3))/2 * scipy.stats.norm(-2, 0.5).pdf(x.iloc[4]) + 1 / (1 + math.exp(-1 * x.iloc[3] / 3))/2 * scipy.stats.norm(0, 0.5).pdf(x.iloc[4]) + (1 - 1 / (1 + math.exp(-1 * x.iloc[3] / 3))) * scipy.stats.norm(2, 0.5).pdf(x.iloc[4])
 
 def log_density_five_rough(x):
-    """Aggregates partial densities to compute the true joint log-density for 5-node rough configuration[cite: 9]."""
+    """Aggregates partial densities to compute the true joint log-density for 5-node rough configuration."""
     with ThreadPoolExecutor() as executor:
         futures = [
             executor.submit(compute_density_part1_five_rough, x),
@@ -286,8 +286,8 @@ def log_density_five_rough(x):
 
 def sampling_five_nonparametric(seed, N=100):
     """
-    Samples from the 5-node fully non-parametric density configuration[cite: 9].
-    All nodes use complex, multi-modal, or highly non-linear distributions[cite: 9].
+    Samples from the 5-node fully non-parametric density configuration.
+    All nodes use complex, multi-modal, or highly non-linear distributions.
     """
     np.random.seed(seed)
     sample = np.zeros((N, 5))
@@ -336,7 +336,7 @@ def compute_density_part5_five_nonparametric(x):
     return scipy.stats.norm(1 / (1 + math.exp(-1 * x.iloc[3])), 0.5).pdf(x.iloc[4])
 
 def log_density_five_nonparametric(x):
-    """Aggregates partial densities to compute the true joint log-density for 5-node nonparametric configuration[cite: 9]."""
+    """Aggregates partial densities to compute the true joint log-density for 5-node nonparametric configuration."""
     with ThreadPoolExecutor() as executor:
         futures = [
             executor.submit(compute_density_part1_five_nonparametric, x),
@@ -364,7 +364,7 @@ def log_density_five_nonparametric(x):
 - Node D (Index 3): Conditional on A
 - Node E (Index 4): Conditional on A
 - Node F (Index 5): Conditional on A, B, E
-- Node G (Index 6): Conditional on B, C, F, H (via relationships in sampling logic)
+- Node G (Index 6): Conditional on B, C, F, H 
 - Node H (Index 7): Conditional on C, D
 - Node I (Index 8): Conditional on C
 - Node J (Index 9): Conditional on E, F, G, H, I
@@ -376,7 +376,7 @@ def log_density_five_nonparametric(x):
 
 def sampling_ten_smooth(seed, N=100):
     """
-    Samples from the 10-node smooth density configuration[cite: 9].
+    Samples from the 10-node smooth density configuration.
     """
     np.random.seed(seed)
     sample = np.zeros((N, 10))
@@ -429,7 +429,7 @@ def compute_density_part6_ten_smooth(x):
     return density
 
 def log_density_ten_smooth(x):
-    """Aggregates partial densities to compute the true joint log-density for 10-node smooth configuration[cite: 9]."""
+    """Aggregates partial densities to compute the true joint log-density for 10-node smooth configuration."""
     with ThreadPoolExecutor() as executor:
         futures = [
             executor.submit(compute_density_part1_ten_smooth, x),
@@ -453,7 +453,7 @@ def log_density_ten_smooth(x):
 
 def sampling_ten_medium(seed, N=100):
     """
-    Samples from the 10-node medium density configuration[cite: 9].
+    Samples from the 10-node medium density configuration.
     """
     np.random.seed(seed)
     sample = np.zeros((N, 10))
@@ -549,7 +549,7 @@ def compute_density_part6_ten_medium(x):
     return density
 
 def log_density_ten_medium(x):
-    """Aggregates partial densities to compute the true joint log-density for 10-node medium configuration[cite: 9]."""
+    """Aggregates partial densities to compute the true joint log-density for 10-node medium configuration"""
     with ThreadPoolExecutor() as executor:
         futures = [
             executor.submit(compute_density_part1_ten_medium, x),
@@ -573,7 +573,7 @@ def log_density_ten_medium(x):
 
 def sampling_ten_rough(seed, N=100):
     """
-    Samples from the 10-node rough density configuration[cite: 9].
+    Samples from the 10-node rough density configuration.
     """
     np.random.seed(seed)
     sample = np.zeros((N, 10))
@@ -684,7 +684,7 @@ def compute_density_part6_ten_rough(x):
     return density
 
 def log_density_ten_rough(x):
-    """Aggregates partial densities to compute the true joint log-density for 10-node rough configuration[cite: 9]."""
+    """Aggregates partial densities to compute the true joint log-density for 10-node rough configuration."""
     with ThreadPoolExecutor() as executor:
         futures = [
             executor.submit(compute_density_part1_ten_rough, x),
@@ -708,7 +708,7 @@ def log_density_ten_rough(x):
 
 def sampling_ten_nonparametric(seed, N=100):
     """
-    Samples from the 10-node fully non-parametric density configuration[cite: 9].
+    Samples from the 10-node fully non-parametric density configuration.
     """
     np.random.seed(seed)
     sample = np.zeros((N, 10))
@@ -788,7 +788,7 @@ def compute_density_part6_ten_nonparametric(x):
     return density
 
 def log_density_ten_nonparametric(x):
-    """Aggregates partial densities to compute the true joint log-density for 10-node nonparametric configuration[cite: 9]."""
+    """Aggregates partial densities to compute the true joint log-density for 10-node nonparametric configuration."""
     with ThreadPoolExecutor() as executor:
         futures = [
             executor.submit(compute_density_part1_ten_nonparametric, x),
@@ -834,7 +834,7 @@ def log_density_ten_nonparametric(x):
 
 def sampling_fifteen_smooth(seed, N=100):
     """
-    Samples from the 15-node smooth density configuration[cite: 9].
+    Samples from the 15-node smooth density configuration.
     """
     np.random.seed(seed)
     sample = np.zeros((N, 15))
@@ -923,7 +923,7 @@ def compute_density_part8_fifteen_smooth(x):
     return density
 
 def log_density_fifteen_smooth(x):
-    """Aggregates partial densities to compute the true joint log-density for 15-node smooth configuration[cite: 9]."""
+    """Aggregates partial densities to compute the true joint log-density for 15-node smooth configuration."""
     with ThreadPoolExecutor() as executor:
         futures = [
             executor.submit(compute_density_part1_fifteen_smooth, x),
@@ -952,7 +952,7 @@ def log_density_fifteen_smooth(x):
 
 def sampling_fifteen_medium(seed, N=100):
     """
-    Samples from the 15-node medium density configuration[cite: 9].
+    Samples from the 15-node medium density configuration.
     """
     np.random.seed(seed)
     sample = np.zeros((N, 15))
@@ -1101,7 +1101,7 @@ def compute_density_part8_fifteen_medium(x):
     return density
 
 def log_density_fifteen_medium(x):
-    """Aggregates partial densities to compute the true joint log-density for 15-node medium configuration[cite: 9]."""
+    """Aggregates partial densities to compute the true joint log-density for 15-node medium configuration."""
     with ThreadPoolExecutor() as executor:
         futures = [
             executor.submit(compute_density_part1_fifteen_medium, x),
@@ -1130,7 +1130,7 @@ def log_density_fifteen_medium(x):
 
 def sampling_fifteen_rough(seed, N=100):
     """
-    Samples from the 15-node rough density configuration[cite: 9].
+    Samples from the 15-node rough density configuration.
     """
     np.random.seed(seed)
     sample = np.zeros((N, 15))
@@ -1301,7 +1301,7 @@ def compute_density_part8_fifteen_rough(x):
     return density
 
 def log_density_fifteen_rough(x):
-    """Aggregates partial densities to compute the true joint log-density for 15-node rough configuration[cite: 9]."""
+    """Aggregates partial densities to compute the true joint log-density for 15-node rough configuration."""
     with ThreadPoolExecutor() as executor:
         futures = [
             executor.submit(compute_density_part1_fifteen_rough, x),
@@ -1330,7 +1330,7 @@ def log_density_fifteen_rough(x):
 
 def sampling_fifteen_nonparametric(seed, N=100):
     """
-    Samples from the 15-node fully non-parametric density configuration[cite: 9].
+    Samples from the 15-node fully non-parametric density configuration.
     """
     np.random.seed(seed)
     sample = np.zeros((N, 15))
@@ -1444,7 +1444,7 @@ def compute_density_part8_fifteen_nonparametric(x):
     return density
 
 def log_density_fifteen_nonparametric(x):
-    """Aggregates partial densities to compute the true joint log-density for 15-node nonparametric configuration[cite: 9]."""
+    """Aggregates partial densities to compute the true joint log-density for 15-node nonparametric configuration."""
     with ThreadPoolExecutor() as executor:
         futures = [
             executor.submit(compute_density_part1_fifteen_nonparametric, x),

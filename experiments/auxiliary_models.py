@@ -462,7 +462,7 @@ class SubaggedUCV:
         sample_size = min(n_rows, self.base_sample_size)
         
         for _ in range(self.n_estimators):
-            # Bootstrap resampling with replacement
+
             indices = np.random.choice(n_rows, size=sample_size, replace=True)
             sample = data.iloc[indices].reset_index(drop=True)
 

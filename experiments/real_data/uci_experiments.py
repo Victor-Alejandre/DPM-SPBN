@@ -93,20 +93,6 @@ def report_cleaning(name, raw_df, proc_df):
     print(f"  Vars reduced : {vars_reduced} (removed {raw_cols - proc_cols} cols: {dropped_cols if dropped_cols else 'None'})")
 
 
-def find_htru2_file():
-    """Finds the HTRU_2 file regardless of directory spelling or extension (.csv, .data, or none)."""
-    candidates = [
-        'uci_datasets/hrtu2/HTRU_2.csv',
-        'uci_datasets/hrtu2/HTRU_2.data',
-        'uci_datasets/hrtu2/HTRU_2',
-        'uci_datasets/htru2/HTRU_2.csv',
-        'uci_datasets/htru2/HTRU_2.data',
-        'uci_datasets/htru2/HTRU_2',
-    ]
-    for path in candidates:
-        if os.path.isfile(path):
-            return path
-    raise FileNotFoundError(f"Could not find HTRU_2 file in any of: {candidates}")
 
 
 def load_all_datasets():
@@ -137,7 +123,7 @@ def load_all_datasets():
     except Exception as e:
         print(f"Skipping QSAR Aquatic: {e}")
 
-    # QSAR Fish Toxicity (Corrected: drop discrete count descriptors 'NdsCH' and 'NdssC')
+    # QSAR Fish Toxicity 
     try:
         col = ["CIC0", "SM1_Dz(Z)", "GATS1i", "NdsCH", "NdssC", "MLOGP", "LC50 [-LOG(mol/L)]"]
         raw = pd.read_csv('uci_datasets/qsar_fish_toxicity/qsar_fish_toxicity.csv', sep=';', names=col)
@@ -147,7 +133,7 @@ def load_all_datasets():
     except Exception as e:
         print(f"Skipping QSAR Fish: {e}")
 
-    # Ionosphere (Corrected: drop attr_0 and attr_1 instead of attr_1 and attr_2)
+    # Ionosphere 
     try:
         col = [f'attr_{i}' for i in range(34)] + ['class']
         raw = pd.read_csv('uci_datasets/ionosphere/ionosphere.data', names=col)
@@ -157,7 +143,7 @@ def load_all_datasets():
     except Exception as e:
         print(f"Skipping Ionosphere: {e}")
 
-    # Yeast (Corrected: also drop discrete/low-cardinality 'erl' and 'pox', and duplicate rows)
+    # Yeast 
     try:
         col = ["Sequence Name", "mcg", "gvh", "alm", "mit", "erl", "pox", "vac", "nuc", 'class']
         raw = pd.read_csv('uci_datasets/yeast/yeast.data', sep=r'\s+', header=None, names=col)
@@ -173,7 +159,7 @@ def load_all_datasets():
     except Exception as e:
         print(f"Skipping Yeast: {e}")
 
-    # Wine Quality (Corrected: drop discrete target 'quality' and duplicate rows)
+    # Wine Quality 
     try:
         raw = pd.read_csv('uci_datasets/wine_quality/winequality-white.csv', sep=';')
         proc = (
@@ -265,7 +251,7 @@ def load_all_datasets():
 
     # HTRU2 (Pulsar Candidates)
     try:
-        htru_path = find_htru2_file()
+        htru_path = 'uci_datasets/htru2/HTRU_2.csv'
         col = [
             'mean_ip', 'std_ip', 'kurtosis_ip', 'skewness_ip',
             'mean_dm_snr', 'std_dm_snr', 'kurtosis_dm_snr', 'skewness_dm_snr',

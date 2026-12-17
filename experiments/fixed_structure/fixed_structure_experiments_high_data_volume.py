@@ -2,33 +2,22 @@
 High-Volume CPD Learning Experiments (Subagged UCV)
 ===================================================
 
-This script is a specialized modification of the main experimental pipeline 
-found in `fixed_structure_experiments.py`. It is designed specifically 
-to accommodate larger sample sizes (N = 100,000) where traditional methods 
-become computationally intractable. 
-
-The primary modification in this file is the substitution of the standard 
-Semiparametric Bayesian Network (SPBN) using Unbiased Cross-Validation (UCV). 
-Because standard UCV incurs prohibitive computational and memory costs at scale, 
-we replace it here with a subagged (subsample aggregating) methodology. 
-This approach fits an ensemble of models on smaller random subsamples to maintain 
-tractability without sacrificing the core UCV bandwidth selection principles.
+This script is a specialized modification of the main experimental pipeline
+found in `fixed_structure_experiments.py`. It is designed specifically
+to accommodate larger sample sizes (N = 100,000) where traditional methods
+become computationally intractable.
 
 Experimental Setup & Hyperparameters:
 -------------------------------------
 - Network sizes (`structure_sizes`): 5, 10, and 15 nodes with fixed ground-truth DAGs.
-- Distributional complexity (`density_levels`): `smooth`, `medium`, `rough`, and 
-  `nonparametric`.
-- Sample sizes: training set of `N = 100000`, evaluated against independent validation 
+- Distributional complexity (`density_levels`): `smooth`, `medium`, `rough`, and
+  `nonparametric` (all nodes modeled as nonparametric CPD types).
+- Sample sizes: training set of `N = 100000`, evaluated against independent validation
   sets of `10000` samples across `50` iterations per configuration.
-- Model hyperparameters: `n_components_val = 20` initial mixture components for CAVI and 
-  GPCAVI variants; `memoized_iters = 100` (`batch_size=10000`, `birth_freq=5`, 
-  `birth_max_iter=15`) for Memoized GPCAVI; `SubaggedUCV` with `ucv_n_estimators = 10` 
-  and `ucv_base_sample_size = 30000`; `alpha = 0.05` for `GPCBN_SemiparametricBN`.
-
-For a comprehensive description of the overall experimental design, the fixed 
-DAG structures, the ground-truth density generation, and the baseline Dirichlet 
-Process Mixture (DPM) comparisons, please refer to `fixed_structure_experiments.py`.
+- Model hyperparameters: `n_components_val = 20` initial mixture components for CAVI and
+  GPCAVI variants; `memoized_iters = 100` (`batch_size=10000` for N = 100k, `birth_freq=5`,
+  `birth_max_iter=15`) for Memoized GPCAVI; `SubaggedUCV` with `ucv_n_estimators = 10`
+  and `ucv_base_sample_size = 30000`; `alpha = 0.05` for `LRSemiparametricBN`.
 """
 
 import os
@@ -42,19 +31,23 @@ import networkx as nx
 import pybnesian as pb
 
 
-# Append the parent directory to access auxiliary_models and densities.
-sys.path.append(os.path.abspath('..'))
+# Ensure both script directory and parent directory are on sys.path.
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+PARENT_DIR = os.path.abspath(os.path.join(SCRIPT_DIR, '..'))
+for path in (SCRIPT_DIR, PARENT_DIR):
+    if path not in sys.path:
+        sys.path.append(path)
 
 # Import SubaggedUCV and local copula/KDE models from auxiliary_models.py.
 try:
     from auxiliary_models import (
         SubaggedUCV,
         GPCBN,
-        SemiparametricBN as GPCBN_SemiparametricBN,
+        SemiparametricBN as LRSemiparametricBN,
         GaussianCBN,
     )
 except ImportError:
-    print("Warning: 'auxiliary_models.py' not found in parent directory. Please ensure it is present.")
+    print("Warning: 'auxiliary_models.py' not found. Please ensure it is present.")
 
 # Import all ground-truth densities (smooth, medium, rough, nonparametric).
 from densities import (
@@ -74,15 +67,12 @@ from densities import (
     sampling_fifteen_nonparametric, log_density_fifteen_nonparametric
 )
 
-# Ignore deprecation warnings for cleaner output logs.
 warnings.filterwarnings("ignore", category=DeprecationWarning)
 
 
 # ==============================================================================
 # 1. FIXED BAYESIAN NETWORK STRUCTURES & GROUND-TRUTH MAPPING
 # ==============================================================================
-# The structures explicitly defined below are IDENTICAL to the underlying true
-# analytical densities used to generate the datasets.
 structures = {
     5: {
         'nodes': ['A', 'B', 'C', 'D', 'E'],
@@ -122,7 +112,6 @@ structures = {
     }
 }
 
-# Map string keys to the actual imported density functions.
 all_densities_map = {
     5: {
         'smooth': (sampling_five_smooth, log_density_five_smooth),
@@ -150,14 +139,12 @@ all_densities_map = {
 # ==============================================================================
 structure_sizes = [5, 10, 15]
 density_levels = ['smooth', 'medium', 'rough', 'nonparametric']
-training_sizes = [100000]  # Massive datasets necessitating the Subagged UCV method.
+training_sizes = [100000]
 validation_sizes = [10000]
 
-# Variational Hyperparameters.
 n_components_val = 20
 memoized_iters = 100
 
-# Subagged UCV Hyperparameters (Adjustable to system memory).
 ucv_n_estimators = 10
 ucv_base_sample_size = 30000
 
@@ -178,33 +165,40 @@ for structure_size in structure_sizes:
 
     nodes = structures[structure_size]['nodes']
     arcs = structures[structure_size]['arcs']
-    node_types = [(node, structures[structure_size]['node_types'][node]) for node in nodes]
 
-    # DAG for NetworkX models.
     dag = nx.DiGraph()
     dag.add_nodes_from(nodes)
     dag.add_edges_from(arcs)
-
-    # Base Network Configuration for PyBNesian models.
-    base_spbn_kde = pb.SemiparametricBN(nodes, arcs=arcs, node_types=node_types)
-    dpm_node_types = [(node, pb.CDPMType()) if isinstance(cpd, pb.CKDEType) else (node, cpd) for node, cpd in node_types]
-    base_spbn_dpm = pb.DPMSemiparametricBN(nodes, arcs=arcs, node_types=dpm_node_types)
 
     for train_size in training_sizes:
         print(f"\n--- Training size: {train_size} ---")
 
         results = []
         results_csv = os.path.join(output_dir, f"experiments_results_{structure_size}_{train_size}_subagged.csv")
+        mem_batch_size = 10000 if train_size >= 100000 else 1000
 
         for density_level in density_levels:
             print(f"\n  [ Density level: {density_level} ]")
+
+            # Use all-nonparametric node types for the fully nonparametric regime.
+            if density_level == 'nonparametric':
+                node_types = [(node, pb.CKDEType()) for node in nodes]
+            else:
+                node_types = [(node, structures[structure_size]['node_types'][node]) for node in nodes]
+
+            base_spbn_kde = pb.SemiparametricBN(nodes, arcs=arcs, node_types=node_types)
+            dpm_node_types = [
+                (node, pb.CDPMType()) if isinstance(cpd, pb.CKDEType) else (node, cpd)
+                for node, cpd in node_types
+            ]
+            base_spbn_dpm = pb.DPMSemiparametricBN(nodes, arcs=arcs, node_types=dpm_node_types)
+
             sampling_func, log_density_func = all_densities_map[structure_size][density_level]
 
             for iteration in range(iterations):
                 print(f"    Iteration {iteration + 1}/{iterations}")
 
-                # Generate training and validation samples up front so global RNG state
-                # before model fitting matches `time_experiments_15_high_data_volume.py`.
+                
                 training_sample = sampling_func(seed=iteration, N=train_size)
                 validation_samples = {
                     val_size: sampling_func(seed=1000 + iteration, N=val_size)
@@ -220,7 +214,7 @@ for structure_size in structure_sizes:
                 gcbn = GaussianCBN(dag)
                 t0 = time.time(); gcbn.fit(training_sample); time_gcbn_train = time.time() - t0
 
-                spbn_var = GPCBN_SemiparametricBN(dag, alpha=0.05)
+                spbn_var = LRSemiparametricBN(dag, alpha=0.05)
                 t0 = time.time(); spbn_var.fit(training_sample); time_spbn_var_train = time.time() - t0
 
                 # -----------------------------------------------------------
@@ -245,11 +239,17 @@ for structure_size in structure_sizes:
                 # FITTING: PyBNesian DPM Structured (CAVI & GPCAVI)
                 # -----------------------------------------------------------
                 spbn_cavi = base_spbn_dpm.clone()
-                cavi_args = {n: pb.Kwargs(inference_method=pb.CAVI(n_components=n_components_val)) for n, c in node_types if isinstance(c, pb.CKDEType)}
+                cavi_args = {
+                    n: pb.Kwargs(inference_method=pb.CAVI(n_components=n_components_val))
+                    for n, c in node_types if isinstance(c, pb.CKDEType)
+                }
                 t0 = time.time(); spbn_cavi.fit(training_sample, pb.Arguments(cavi_args)); time_spbn_cavi_train = time.time() - t0
 
                 spbn_gpcavi = base_spbn_dpm.clone()
-                gpcavi_args = {n: pb.Kwargs(inference_method=pb.GPCAVI(n_components=n_components_val)) for n, c in node_types if isinstance(c, pb.CKDEType)}
+                gpcavi_args = {
+                    n: pb.Kwargs(inference_method=pb.GPCAVI(n_components=n_components_val))
+                    for n, c in node_types if isinstance(c, pb.CKDEType)
+                }
                 t0 = time.time(); spbn_gpcavi.fit(training_sample, pb.Arguments(gpcavi_args)); time_spbn_gpcavi_train = time.time() - t0
 
                 # -----------------------------------------------------------
@@ -265,10 +265,22 @@ for structure_size in structure_sizes:
                 # FITTING: PyBNesian Memoized GPCAVI Variations
                 # -----------------------------------------------------------
                 spbn_mem = base_spbn_dpm.clone()
-                mem_args = {n: pb.Kwargs(inference_method=pb.MemoizedGPCAVI(batch_size=10000, birth_freq=5, birth_max_iter=15, max_iter=memoized_iters)) for n, c in node_types if isinstance(c, pb.CKDEType)}
+                mem_args = {
+                    n: pb.Kwargs(
+                        inference_method=pb.MemoizedGPCAVI(
+                            batch_size=mem_batch_size, birth_freq=5, birth_max_iter=15, max_iter=memoized_iters
+                        )
+                    )
+                    for n, c in node_types if isinstance(c, pb.CKDEType)
+                }
                 t0 = time.time(); spbn_mem.fit(training_sample, pb.Arguments(mem_args)); time_spbn_mem_train = time.time() - t0
 
-                dpm_mem = pb.DPM(nodes, pb.MemoizedGPCAVI(batch_size=10000, birth_freq=5, birth_max_iter=15, max_iter=memoized_iters))
+                dpm_mem = pb.DPM(
+                    nodes,
+                    pb.MemoizedGPCAVI(
+                        batch_size=mem_batch_size, birth_freq=5, birth_max_iter=15, max_iter=memoized_iters
+                    )
+                )
                 t0 = time.time(); dpm_mem.fit(training_sample); time_dpm_mem_train = time.time() - t0
 
                 # ===========================================================
@@ -287,8 +299,6 @@ for structure_size in structure_sizes:
 
                     # Evaluate Classical KDEs
                     t0 = time.time(); nr_slogl = float(spbn_nr.slogl(validation_sample)); time_nr_pred = time.time() - t0
-
-                    # Subagged UCV evaluation calculates log-probabilities as an ensemble mixture.
                     t0 = time.time(); ucv_slogl = float(ucv_ensemble.slogl(validation_sample)); time_ucv_pred = time.time() - t0
 
                     # Evaluate Structured DPMs
@@ -301,27 +311,23 @@ for structure_size in structure_sizes:
                     t0 = time.time(); dpm_gpcavi_slogl = float(dpm_gpcavi.slogl(validation_sample)); time_dpm_gpcavi_pred = time.time() - t0
                     t0 = time.time(); dpm_mem_slogl = float(dpm_mem.slogl(validation_sample)); time_dpm_mem_pred = time.time() - t0
 
-                    # Aggregate results
                     res = {
                         'iteration': iteration, 'structure_size': structure_size,
                         'density_level': density_level, 'training_size': train_size,
                         'validation_size': val_size, 'n_components': n_components_val, 'memoized_iters': memoized_iters,
 
-                        # Training Times
                         'GPCBN_train_time': round(time_gpcbn_train, 4), 'GCBN_train_time': round(time_gcbn_train, 4), 'SPBN_VAR_train_time': round(time_spbn_var_train, 4),
                         'NR_train_time': round(time_nr_train, 4), 'UCV_train_time': round(time_ucv_train, 4),
                         'SPBN_CAVI_train_time': round(time_spbn_cavi_train, 4), 'SPBN_GPCAVI_train_time': round(time_spbn_gpcavi_train, 4),
                         'DPM_CAVI_train_time': round(time_dpm_cavi_train, 4), 'DPM_GPCAVI_train_time': round(time_dpm_gpcavi_train, 4),
                         'SPBN_MEM_train_time': round(time_spbn_mem_train, 4), 'DPM_MEM_train_time': round(time_dpm_mem_train, 4),
 
-                        # Prediction Times (microseconds for granularity)
-                        'GPCBN_time_us': round(time_gpcbn_pred * 1e6, 2), 'GCBN_time_us': round(time_gcbn_pred * 1e6, 2), 'SPBN_VAR_time_us': round(time_spbn_var_pred * 1e6, 2),
-                        'NR_time_us': round(time_nr_pred * 1e6, 2), 'UCV_time_us': round(time_ucv_pred * 1e6, 2),
-                        'SPBN_CAVI_time_us': round(time_spbn_cavi_pred * 1e6, 2), 'SPBN_GPCAVI_time_us': round(time_spbn_gpcavi_pred * 1e6, 2),
-                        'DPM_CAVI_time_us': round(time_dpm_cavi_pred * 1e6, 2), 'DPM_GPCAVI_time_us': round(time_dpm_gpcavi_pred * 1e6, 2),
-                        'SPBN_MEM_time_us': round(time_spbn_mem_pred * 1e6, 2), 'DPM_MEM_time_us': round(time_dpm_mem_pred * 1e6, 2),
+                        'GPCBN_time_us': round(time_gpcbn_pred * 1e6, 4), 'GCBN_time_us': round(time_gcbn_pred * 1e6, 4), 'SPBN_VAR_time_us': round(time_spbn_var_pred * 1e6, 4),
+                        'NR_time_us': round(time_nr_pred * 1e6, 4), 'UCV_time_us': round(time_ucv_pred * 1e6, 4),
+                        'SPBN_CAVI_time_us': round(time_spbn_cavi_pred * 1e6, 4), 'SPBN_GPCAVI_time_us': round(time_spbn_gpcavi_pred * 1e6, 4),
+                        'DPM_CAVI_time_us': round(time_dpm_cavi_pred * 1e6, 4), 'DPM_GPCAVI_time_us': round(time_dpm_gpcavi_pred * 1e6, 4),
+                        'SPBN_MEM_time_us': round(time_spbn_mem_pred * 1e6, 4), 'DPM_MEM_time_us': round(time_dpm_mem_pred * 1e6, 4),
 
-                        # Log-Likelihood Absolute Error
                         'GPCBN_slogl_err': round(abs(gpcbn_slogl - true_slogl), 4), 'GCBN_slogl_err': round(abs(gcbn_slogl - true_slogl), 4), 'SPBN_VAR_slogl_err': round(abs(spbn_var_slogl - true_slogl), 4),
                         'NR_slogl_err': round(abs(nr_slogl - true_slogl), 4), 'UCV_slogl_err': round(abs(ucv_slogl - true_slogl), 4),
                         'SPBN_CAVI_slogl_err': round(abs(spbn_cavi_slogl - true_slogl), 4), 'SPBN_GPCAVI_slogl_err': round(abs(spbn_gpcavi_slogl - true_slogl), 4),
@@ -330,7 +336,6 @@ for structure_size in structure_sizes:
                     }
                     results.append(res)
 
-                # Release fitted models and C++ backend memory after each iteration.
                 del (
                     gpcbn, gcbn, spbn_var, spbn_nr, ucv_ensemble,
                     spbn_cavi, spbn_gpcavi, dpm_cavi, dpm_gpcavi,
@@ -338,7 +343,6 @@ for structure_size in structure_sizes:
                 )
                 gc.collect()
 
-            # Export incrementally per density level within the current (structure_size, train_size).
             iter_df = pd.DataFrame(results)
             iter_df.to_csv(results_csv, index=False)
             print(f"    ✓ Data saved incrementally -> {results_csv}")
