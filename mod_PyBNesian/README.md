@@ -2,7 +2,7 @@
 
 # Modified PyBNesian
 
-This folder contains a modified version of PyBNesian, associated with our upcoming publication on Dirichlet Process Mixtures for Semiparametric Bayesian Networks [Insert Link/Citation Here], as well as our previous work: [Bandwidth Selectors on Semiparametric Bayesian Networks](https://doi.org/10.1016/j.ins.2026.123198). 
+This folder contains a modified version of PyBNesian, associated with our upcoming publication on Dirichlet Process Mixtures for Semiparametric Bayesian Networks, as well as our previous work: [Bandwidth Selectors on Semiparametric Bayesian Networks](https://doi.org/10.1016/j.ins.2026.123198). 
 
 In this extended version, we have introduced Dirichlet Process Mixtures (DPMs) for conditional probability distribution (CPD) modelling, alongside our previously integrated state-of-the-art bandwidth selectors (UCV, SCV, and PI) for Conditional Kernel Density Estimators (CKDEs). Both of these additions aim to enhance density estimation and structure learning while preserving all the original functionalities of the PyBNesian package.
 
