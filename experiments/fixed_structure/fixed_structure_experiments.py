@@ -16,10 +16,12 @@ Experimental Setup & Hyperparameters:
   `nonparametric` (all nodes modeled as nonparametric CPD types).
 - Sample sizes: training sets of `N` in `[200, 2000, 10000, 50000]`, evaluated against
   independent validation sets of `10000` samples across `50` iterations per configuration.
-- Model hyperparameters: `n_components_val = 20` initial mixture components for CAVI and
-  GPCAVI variants; `memoized_iters = 100` (`batch_size=1000` for N < 100k, `birth_freq=5`,
-  `birth_max_iter=15`) for Memoized GPCAVI; `alpha = 0.05` for the local semiparametric
-  copula variant (`LRSemiparametricBN`).
+- Model hyperparameters: `n_components_val = 20` initial mixture components for CAVI,
+  GPCAVI, and standalone unstructured GMM variants; `memoized_iters = 100`
+  (`batch_size=1000` for N < 100k, `birth_freq=5`, `birth_max_iter=15`) for Memoized
+  GPCAVI; `alpha = 0.05` for the local semiparametric copula variant (`LRSemiparametricBN`); 
+  full-covariance unstructured `GMM` with `n_components = 20` (`max_iter=1000`, `reg_covar=1e-6`,
+  retried up to `1e-0`).
 """
 
 import os
@@ -31,6 +33,7 @@ import numpy as np
 import pandas as pd
 import networkx as nx
 import pybnesian as pb
+from sklearn.mixture import GaussianMixture
 
 
 # Ensure both script directory and parent directory are on sys.path.
@@ -133,7 +136,7 @@ all_densities_map = {
 
 
 # ==============================================================================
-# 2. EXPERIMENT HYPERPARAMETERS
+# 2. EXPERIMENT HYPERPARAMETERS & GMM RETRY HELPER
 # ==============================================================================
 
 structure_sizes = [5, 10, 15]
@@ -145,8 +148,60 @@ iterations = 50
 n_components_val = 20
 memoized_iters = 100
 
+base_gmm_params = {
+    'n_components': n_components_val,
+    'covariance_type': 'full',
+    'max_iter': 1000,
+    'n_init': 1,
+    'init_params': 'kmeans',
+    'reg_covar': 1e-6,
+    'tol': 1e-3,
+}
+
 output_dir = 'resultados_fixed_structure'
 os.makedirs(output_dir, exist_ok=True)
+
+
+def run_with_reg_covar_retry(
+    run_fn,
+    base_params: dict,
+    method_label: str,
+    context_label: str,
+    min_exp: int = 0
+):
+    """
+    Executes run_fn(params) starting from base_params['reg_covar'] (e.g., 1e-6).
+    On failure (such as ill-conditioned covariance matrices), decreases the negative
+    exponent by 1 (1e-6 -> 1e-5 -> 1e-4 -> ... down to 1e-min_exp) and relaunches.
+    """
+    start_exp = int(round(-np.log10(base_params['reg_covar'])))
+    current_exp = start_exp
+
+    while current_exp >= min_exp:
+        attempt_params = base_params.copy()
+        attempt_params['reg_covar'] = 10.0 ** (-current_exp)
+        try:
+            result = run_fn(attempt_params)
+            if current_exp < start_exp:
+                print(
+                    f"      [REG_COVAR RETRY SUCCESS] {context_label} | {method_label} "
+                    f"succeeded after stepping reg_covar from 1e-{start_exp} to 1e-{current_exp}."
+                )
+            return result
+        except (ValueError, np.linalg.LinAlgError) as e:
+            next_exp = current_exp - 1
+            if next_exp < min_exp:
+                print(
+                    f"      [REG_COVAR ERROR] {context_label} | {method_label} failed even at "
+                    f"reg_covar=1e-{current_exp} ({type(e).__name__}: {e}). No retries left."
+                )
+                raise
+            print(
+                f"      [REG_COVAR RETRY] {context_label} | {method_label} failed with "
+                f"reg_covar=1e-{current_exp} ({type(e).__name__}: {e}). "
+                f"Relaunching with reg_covar=1e-{next_exp}..."
+            )
+            current_exp = next_exp
 
 
 # ==============================================================================
@@ -195,6 +250,7 @@ for structure_size in structure_sizes:
 
                 # --- 3A. TRAINING DATA GENERATION ---
                 training_sample = sampling_func(seed=iteration, N=train_size)
+                train_matrix = training_sample[nodes].values
 
                 # --- 3B. MODEL TRAINING ---
                 # 1. Local Models
@@ -256,9 +312,34 @@ for structure_size in structure_sizes:
                 )
                 t0 = time.time(); dpm_mem.fit(training_sample); time_dpm_mem_train = time.time() - t0
 
+                # 6. Standalone Unstructured Joint GMM (n_components=20)
+                iter_seed = 42 + iteration
+                iter_context = f"{structure_size}N | {density_level} | N={train_size} | Iter {iteration + 1}/{iterations}"
+
+                def _fit_gmm(gmm_params):
+                    model = GaussianMixture(**gmm_params, random_state=iter_seed)
+                    t0 = time.time()
+                    model.fit(train_matrix)
+                    elapsed = time.time() - t0
+                    if not model.converged_:
+                        warnings.warn(
+                            f"GMM did not converge ({iter_context}, "
+                            f"reg_covar={gmm_params['reg_covar']:.1e}, "
+                            f"max_iter={gmm_params['max_iter']})."
+                        )
+                    return model, elapsed
+
+                gmm, time_gmm_train = run_with_reg_covar_retry(
+                    run_fn=_fit_gmm,
+                    base_params=base_gmm_params,
+                    method_label=f"GMM_{n_components_val}",
+                    context_label=iter_context
+                )
+
                 # --- 3C. VALIDATION DATA GENERATION & MODEL EVALUATION ---
                 for val_size in validation_sizes:
                     validation_sample = sampling_func(seed=1000 + iteration, N=val_size)
+                    val_matrix = validation_sample[nodes].values
 
                     true_logdens_vec = validation_sample.apply(log_density_func, axis=1).values
                     true_slogl = float(np.sum(true_logdens_vec))
@@ -282,6 +363,9 @@ for structure_size in structure_sizes:
                     t0 = time.time(); dpm_gpcavi_slogl = float(dpm_gpcavi.slogl(validation_sample)); time_dpm_gpcavi_pred = time.time() - t0
                     t0 = time.time(); dpm_mem_slogl = float(dpm_mem.slogl(validation_sample)); time_dpm_mem_pred = time.time() - t0
 
+                    # Score Standalone Unstructured GMM
+                    t0 = time.time(); gmm_slogl = float(np.sum(gmm.score_samples(val_matrix))); time_gmm_pred = time.time() - t0
+
                     # --- 3D. RESULT STORAGE ---
                     res = {
                         'iteration': iteration, 'structure_size': structure_size,
@@ -293,25 +377,28 @@ for structure_size in structure_sizes:
                         'SPBN_CAVI_train_time': round(time_spbn_cavi_train, 4), 'SPBN_GPCAVI_train_time': round(time_spbn_gpcavi_train, 4),
                         'DPM_CAVI_train_time': round(time_dpm_cavi_train, 4), 'DPM_GPCAVI_train_time': round(time_dpm_gpcavi_train, 4),
                         'SPBN_MEM_train_time': round(time_spbn_mem_train, 4), 'DPM_MEM_train_time': round(time_dpm_mem_train, 4),
+                        'GMM_train_time': round(time_gmm_train, 4),
 
                         'GPCBN_time_us': round(time_gpcbn_pred * 1e6, 2), 'GCBN_time_us': round(time_gcbn_pred * 1e6, 2), 'SPBN_VAR_time_us': round(time_spbn_var_pred * 1e6, 2),
                         'NR_time_us': round(time_nr_pred * 1e6, 2), 'UCV_time_us': round(time_ucv_pred * 1e6, 2),
                         'SPBN_CAVI_time_us': round(time_spbn_cavi_pred * 1e6, 2), 'SPBN_GPCAVI_time_us': round(time_spbn_gpcavi_pred * 1e6, 2),
                         'DPM_CAVI_time_us': round(time_dpm_cavi_pred * 1e6, 2), 'DPM_GPCAVI_time_us': round(time_dpm_gpcavi_pred * 1e6, 2),
                         'SPBN_MEM_time_us': round(time_spbn_mem_pred * 1e6, 2), 'DPM_MEM_time_us': round(time_dpm_mem_pred * 1e6, 2),
+                        'GMM_time_us': round(time_gmm_pred * 1e6, 2),
 
                         'GPCBN_slogl_err': round(abs(gpcbn_slogl - true_slogl), 4), 'GCBN_slogl_err': round(abs(gcbn_slogl - true_slogl), 4), 'SPBN_VAR_slogl_err': round(abs(spbn_var_slogl - true_slogl), 4),
                         'NR_slogl_err': round(abs(nr_slogl - true_slogl), 4), 'UCV_slogl_err': round(abs(ucv_slogl - true_slogl), 4),
                         'SPBN_CAVI_slogl_err': round(abs(spbn_cavi_slogl - true_slogl), 4), 'SPBN_GPCAVI_slogl_err': round(abs(spbn_gpcavi_slogl - true_slogl), 4),
                         'DPM_CAVI_slogl_err': round(abs(dpm_cavi_slogl - true_slogl), 4), 'DPM_GPCAVI_slogl_err': round(abs(dpm_gpcavi_slogl - true_slogl), 4),
-                        'SPBN_MEM_slogl_err': round(abs(spbn_mem_slogl - true_slogl), 4), 'DPM_MEM_slogl_err': round(abs(dpm_mem_slogl - true_slogl), 4)
+                        'SPBN_MEM_slogl_err': round(abs(spbn_mem_slogl - true_slogl), 4), 'DPM_MEM_slogl_err': round(abs(dpm_mem_slogl - true_slogl), 4),
+                        'GMM_slogl_err': round(abs(gmm_slogl - true_slogl), 4)
                     }
                     results.append(res)
 
                 del (
                     gpcbn, gcbn, spbn_var, spbn_nr, spbn_ucv,
                     spbn_cavi, spbn_gpcavi, dpm_cavi, dpm_gpcavi,
-                    spbn_mem, dpm_mem, training_sample
+                    spbn_mem, dpm_mem, gmm, training_sample, train_matrix
                 )
                 gc.collect()
 
