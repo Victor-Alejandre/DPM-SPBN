@@ -1,7 +1,7 @@
 # Vignette: Dirichlet Process Mixtures for Semiparametric Bayesian Networks (DPM-SPBNs)
 
 ## 1. Introduction
-This vignette provides a guide on how to use Dirichlet Process Mixtures (DPMs) for density estimation in the non-parametric components of Semiparametric Bayesian Networks (SPBNs). This new approach substitutes standard Kernel Density Estimators (KDEs) with DPMs to reduce the required number of components and improve inference efficiency. 
+This vignette provides a guide on how to use Dirichlet Process Mixtures (DPMs) for density estimation in the non-parametric components of Semiparametric Bayesian Networks (SPBNs) [1]. This new approach substitutes standard Kernel Density Estimators (KDEs) with DPMs to reduce the required number of components and improve inference efficiency. 
 
 Because posterior inference in DPMs generally does not admit a closed-form solution, approximate inference methods are required. This package implements three deterministic Variational Inference approaches to solve this:
 * **CAVI (Coordinate Ascent Variational Inference) [2]:** A standard mean-field variational algorithm that converts the inference problem into an optimization problem. Drawback of this approximation method is the need to set a maximum fixed number of components K.
@@ -157,6 +157,6 @@ If you wish to use the Dirichlet Process Mixture model outside of the Bayesian N
     log_likelihood = standalone_dpm.slogl(data)
 
 ## References
-1. Alejandre, V., Bielza, C., & Larrañaga, P. (in submission). Bandwidth selectors on semiparametric Bayesian networks. Information Sciences.
+1. Alejandre, V., Larrañaga, & P.Bielza, C. (in submission). Dirichlet Process Mixtures within Semiparametric Bayesian Networks: A Novel Conditional Density Estimation Approach. Knowledge Based-Systems.
 2. Blei, D. M., & Jordan, M. I. (2006). Variational inference for Dirichlet process mixtures. *Bayesian Analysis*, 1(1), 121-144.
 3. M. C. Hughes, E. Sudderth, Memoized online variational inference for dirichlet process mixture models, Advances in neural information processing systems 26 (2013).
